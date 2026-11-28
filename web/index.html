@@ -252,8 +252,9 @@ async function insertFromAhk(fn) {
 // copy carries (its comment's date and initials, the picture's part in word/media: tests\check-saved.ps1).
 async function editChecks() {
   const results = [...unchangedResults];
-  const editable = () => Array.from(document.querySelectorAll('#app p[data-anchor][contenteditable="true"]'))
-    .filter((p) => !p.closest("table") && p.textContent.trim().length > 0);
+  // Body paragraphs: a document with header text has the header's paragraphs first in the page, and a comment can't
+  // go in a header.
+  const editable = () => bodyBlocks().filter((p) => p.matches("p") && !p.closest("table") && p.textContent.trim().length > 0);
   const caretAtEnd = (el) => {
     el.focus();
     const r = document.createRange();
@@ -1423,8 +1424,8 @@ async function tablePickerChecks() {
   for (const paginated of [true, false]) {
     applyView({ paginated });
     await frame();
-    const block = Array.from(document.querySelectorAll('#app p[data-anchor][contenteditable="true"]'))
-      .find((p) => !p.closest("table") && p.textContent.trim().length > 0);
+    // A body paragraph: a document with header text has the header's paragraphs first in the page.
+    const block = bodyBlocks().find((p) => p.matches("p") && !p.closest("table") && p.textContent.trim().length > 0);
     if (!block) { out.push(`${paginated ? "page" : "continuous"}: no paragraph`); continue; }
     block.focus();
     const r = document.createRange();
