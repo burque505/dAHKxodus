@@ -21,6 +21,7 @@
 #load "host\Recovery.cs"
 #load "host\Formats.cs"
 #load "host\Import.cs"
+#load "host\Privacy.cs"
 #load "host\MacroHotkeys.cs"
 #load "host\MacroDialog.cs"
 #load "host\Hooks.cs"
@@ -138,6 +139,10 @@ class MainForm : Form {
     // it names the document (report.doc -> report.docx) and Save As starts in its folder. "" for anything else.
     string importedFrom = "";
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
+    // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
+    // "Author". sentUser: the name the page has now, so it is sent again only when that changes.
+    bool privacy;
+    string sentUser = "";
     bool dirty;
     bool closeConfirmed;    // the user has answered the ask-to-save question; the next Close goes through
     bool asking;            // a question or a file dialog is up: another request waits its turn
@@ -269,6 +274,7 @@ class MainForm : Form {
         Log($"user \"{user}\"{(initials == "" ? "" : $" ({initials})")} from {from}; language {Lang.Code}");
         query.Add("user=" + Uri.EscapeDataString(user));
         if (initials != "") query.Add("initials=" + Uri.EscapeDataString(initials));
+        sentUser = user + "\n" + initials;    // (what the page starts with: SendUser sends only a change)
         // The view the last window closed with: page or continuous, zoom, comments, the rail, Show/Hide ¶, the ruler, the
         // Navigation Pane, the Styles pane with its filter and Show Preview (not for a measure run).
         if (measureOut == "")
@@ -474,8 +480,20 @@ class MainForm : Form {
         SendRecent();
         var (user, initials, from) = UserIdentity.Read();
         Log($"settings changed: user \"{user}\" from {from}, language {Lang.Code}, recent {RecentFiles.Max}, autosave {Settings.GetInt("General", "AutosaveMinutes", 10)} min");
-        Send(new { type = "user", name = user, initials });
+        SendUser(force: true);
         StartAutosave();
+    }
+
+    // The name and initials on the comments and changes made from now on: the user's (host\Settings.cs), or "Author"
+    // and "A" in a document that removes personal information (host\Privacy.cs), as in Word.
+    void SendUser(bool force = false) {
+        var (user, initials, _) = UserIdentity.Read();
+        if (privacy) (user, initials) = (Privacy.Author, Privacy.Initials);
+        var key = user + "\n" + initials;
+        if (!force && key == sentUser) return;
+        sentUser = key;
+        if (privacy) Log("this document removes personal information: comments and changes by \"Author\"");
+        Send(new { type = "user", name = user, initials });
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e) {
@@ -553,7 +571,8 @@ class MainForm : Form {
             current = asNew || imported ? "" : Path.GetFullPath(path);
             importedFrom = imported ? Path.GetFullPath(path) : "";
             importNotice = imported;
-            newMacro = asNew && Path.GetExtension(path).ToLowerInvariant() is ".dotm" or ".docm";
+            privacy = Privacy.Removes(bytes);
+            newMacro =asNew && Path.GetExtension(path).ToLowerInvariant() is ".dotm" or ".docm";
             if (asNew) newRequested = true;    // (the page's "opened" then runs the NewDocument hook, as for a blank one)
             dirty = recovered = false;
             ClearRecovery();    // (the document before it went as the user chose)
@@ -998,6 +1017,8 @@ class MainForm : Form {
         }
         // (a template under .dotx/.dotm, a document under any other name: the page's bytes are always a document's)
         bytes = Templates.ForPath(bytes, path);
+        // (the saved bytes, not the open file, decide: a document that took the setting on since it opened too)
+        if (Privacy.Removes(bytes)) bytes = Privacy.Scrub(bytes);
         try {
             WriteAtomically(path, bytes);
         } catch (Exception ex) {
@@ -1143,6 +1164,7 @@ class MainForm : Form {
                     DocumentReady(true);
                     SendMergeColumns();
                     if (importNotice) { importNotice = false; SendStatus(Lang.T("import.converted", Path.GetFileName(importedFrom))); }
+                    SendUser();
                     break;
                 case "mailings":    // Mailings > Start Mail Merge..., Select Recipients..., Finish & Merge...
                     switch (Str("command")) {
@@ -1155,6 +1177,8 @@ class MainForm : Form {
                     break;
                 case "blankOpened":    // a new document (New, or a start without one) is in the editor
                     DocumentReady(true);
+                    privacy = false;
+                    SendUser();
                     if (newRequested) { newRequested = false; _ = RunHookAsync(HookEvent.NewDocument, ""); }
                     break;
                 case "openFailed":
