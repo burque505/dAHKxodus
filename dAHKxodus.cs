@@ -22,6 +22,7 @@
 #load "host\Formats.cs"
 #load "host\Import.cs"
 #load "host\Privacy.cs"
+#load "host\TextMetrics.cs"
 #load "host\MacroHotkeys.cs"
 #load "host\MacroDialog.cs"
 #load "host\Hooks.cs"
@@ -63,6 +64,9 @@ if (measureOut == "" && Environment.GetEnvironmentVariable("DAHKXODUS_NEW_PROCES
     if (ahk != IntPtr.Zero) MainForm.PostMessageW(ahk, 0x8001, IntPtr.Zero, IntPtr.Zero);    // (dAHKxodus.ahk: done)
     return 0;
 }
+
+// (host\TextMetrics.cs: the engine measures text with Windows' fonts, for its tab stops and line ends)
+TextMetrics.Install();
 
 var ui = new Thread(() => {
     try {
