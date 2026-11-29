@@ -10,9 +10,7 @@
 // (the Docxodus engine, run natively: build-engine.ps1 builds it from the Docxodus fork and copies it here)
 #r "lib\docsharp\DocSharp.Binary.Common.dll"
 #r "lib\docsharp\DocSharp.Binary.Doc.dll"
-#r "lib\docsharp\DocSharp.Common.dll"
-#r "lib\docsharp\DocSharp.Docx.dll"
-// (opening .doc and .rtf: build-docsharp.ps1 builds them from the DocSharp fork and copies them here)
+// (opening .doc: build-docsharp.ps1 builds it from the DocSharp fork and copies it here)
 #load "host\Settings.cs"
 #load "host\Lang.cs"
 #load "host\SettingsDialog.cs"
@@ -23,6 +21,7 @@
 #load "host\Recovery.cs"
 #load "host\Formats.cs"
 #load "host\Import.cs"
+#load "host\RtfDocx.cs"
 #load "host\Privacy.cs"
 #load "host\TextMetrics.cs"
 #load "host\MacroHotkeys.cs"

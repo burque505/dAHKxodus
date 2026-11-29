@@ -3,7 +3,8 @@
 // (dAHKxodus writes .docx, never the old format: the old file stays as it was).
 //   .doc  Word 97-2003: DocSharp's converter (lib\docsharp, built by build-docsharp.ps1 from the fork commit in
 //         docsharp.lock), then Docxodus's pass that puts elements in the order the standard gives
-//   .rtf  Rich Text Format: DocSharp's RTF converter (lib\docsharp too), then the same pass
+//   .rtf  Rich Text Format: AhkWord's RTF to .docx writer (host\RtfDocx.cs, the same file as AhkWord's rte_rtfdocx.cs:
+//         a change to one is made to the other), then the same pass
 // What the file is comes from its first bytes, not its name: a ".doc" is often really an RTF file (WordPad and many
 // programs saved RTF under .doc) or a .docx renamed.
 using System.Xml.Linq;
@@ -66,11 +67,7 @@ public static class Import {
         try {
             // RTF is 7-bit text with \'hh escapes the converter decodes by the file's code page (\ansicpg, \fcharset);
             // Latin-1 keeps any raw 8-bit byte as the same value for it to decode the same way.
-            var rtf = System.Text.Encoding.Latin1.GetString(bytes);
-            using var output = new MemoryStream();
-            using (var docx = WordprocessingDocument.Create(output, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
-                new DocSharp.Docx.RtfToDocxConverter().BuildDocx(new StringReader(rtf), docx);
-            return output.ToArray();
+            return RtfDocx.ToBytes(System.Text.Encoding.Latin1.GetString(bytes));
         } catch (Exception ex) {
             throw new ImportException("import.failed", ex.Message);
         }

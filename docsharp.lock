@@ -1,6 +1,6 @@
-# The DocSharp fork commit dAHKxodus's .doc and .rtf converters are built from. build-docsharp.ps1 builds exactly this commit and
+# The DocSharp fork commit dAHKxodus's .doc converter is built from. build-docsharp.ps1 builds exactly this commit and
 # refuses any other. To move to a newer fork commit: check it out in the fork's clone, build with -UpdateLock, test,
 # commit this file.
 repo=https://github.com/burque505/DocSharp
-branch=fix/rtf-import
-commit=fbc63669df88d324f0059bcef3f59f26d392c0cd
+branch=fix/doc-fixes
+commit=ba689532068f82d5ad64e9ce0f643ee1e3d71bbc

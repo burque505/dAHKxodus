@@ -20,7 +20,7 @@ Not included in this repository: `build-docsharp.ps1` builds them from the DocSh
 
 | Component | Used for | License | Text |
 |---|---|---|---|
-| [DocSharp](https://github.com/manfromarce/DocSharp) (DocSharp.Binary.Doc, DocSharp.Binary.Common, DocSharp.Docx, DocSharp.Common), from the fork [burque505/DocSharp](https://github.com/burque505/DocSharp) | Opening Word 97-2003 documents (.doc) and Rich Text Format files (.rtf), in `lib\docsharp` | MIT | [DocSharp-MIT.txt](licenses/DocSharp-MIT.txt) |
+| [DocSharp](https://github.com/manfromarce/DocSharp) (DocSharp.Binary.Doc, DocSharp.Binary.Common), from the fork [burque505/DocSharp](https://github.com/burque505/DocSharp) | Opening Word 97-2003 documents (.doc), in `lib\docsharp` | MIT | [DocSharp-MIT.txt](licenses/DocSharp-MIT.txt) |
 | [b2xtranslator](https://github.com/EvolutionJobs/b2xtranslator), which DocSharp.Binary continues | The .doc reader DocSharp builds on | BSD 3-Clause | [b2xtranslator-BSD-3-Clause.txt](licenses/b2xtranslator-BSD-3-Clause.txt) |
 
 ## Included in this repository
