@@ -10,7 +10,9 @@
 // (the Docxodus engine, run natively: build-engine.ps1 builds it from the Docxodus fork and copies it here)
 #r "lib\docsharp\DocSharp.Binary.Common.dll"
 #r "lib\docsharp\DocSharp.Binary.Doc.dll"
-// (opening .doc: build-docsharp.ps1 builds it from the DocSharp fork and copies it here)
+#r "lib\docsharp\DocSharp.Common.dll"
+#r "lib\docsharp\DocSharp.Docx.dll"
+// (opening .doc and .rtf: build-docsharp.ps1 builds them from the DocSharp fork and copies them here)
 #load "host\Settings.cs"
 #load "host\Lang.cs"
 #load "host\SettingsDialog.cs"
@@ -1167,7 +1169,7 @@ class MainForm : Form {
                     if (measureOut != "" && !measureStarted) { measureStarted = true; Send(new { type = "measure" }); }
                     DocumentReady(true);
                     SendMergeColumns();
-                    if (importNotice) { importNotice = false; SendStatus(Lang.T("import.converted", Path.GetFileName(importedFrom))); }
+                    if (importNotice) { importNotice = false; Send(new { type = "notice", text = Lang.T("import.converted", Path.GetFileName(importedFrom)) }); }
                     SendUser();
                     break;
                 case "mailings":    // Mailings > Start Mail Merge..., Select Recipients..., Finish & Merge...

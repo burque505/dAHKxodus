@@ -2531,6 +2531,8 @@ host?.addEventListener("message", async (e) => {
       snapshot(m.id);
     } else if (m.type === "status") {
       ribbon.setStatus(m.text);
+    } else if (m.type === "notice") {    // (the host: "Converted from report.doc…")
+      showNotice(m.text);
     } else if (m.type === "applyView") {    // a script's Doc.SetView: page view or continuous, and the zoom
       applyView(m.view ?? {});
       reportView();
@@ -2697,8 +2699,28 @@ window.addEventListener("keydown", (e) => {
 // A Word document dropped on the window opens in it (the host asks to save the one open first). WebView2 hands the
 // host the dropped File objects, from which it gets their paths. Any other file dropped where the editor doesn't take
 // it must not make the page navigate to it.
-// (.doc: the host converts it, host\Import.cs)
-const isWordFile = (f) => /\.(docx|docm|dotx|dotm|doc)$/i.test(f.name);
+// A notice on the status bar, after the word count, where it is seen: it goes after 15 seconds or at the first key or
+// click in the document, whichever comes first. (The ribbon's own status text sits small at the title bar's end.)
+function showNotice(text) {
+  document.querySelector(".dax-notice")?.remove();
+  const after = ribbon.control("wordcount")?.closest(".dxr-cell");
+  if (!after) { ribbon.setStatus(text); return; }
+  const cell = document.createElement("span");
+  cell.className = "dxr-cell dax-notice";
+  cell.innerHTML = `<span class="dxr-v dxr-plain"></span>`;
+  cell.firstChild.textContent = text;
+  after.after(cell);
+  const done = () => {
+    cell.remove();
+    clearTimeout(timer);
+    for (const type of ["keydown", "pointerdown"]) document.removeEventListener(type, done, true);
+  };
+  const timer = setTimeout(done, 15000);
+  for (const type of ["keydown", "pointerdown"]) document.addEventListener(type, done, true);
+}
+
+// (.doc, .rtf: the host converts it, host\Import.cs)
+const isWordFile = (f) => /\.(docx|docm|dotx|dotm|doc|rtf)$/i.test(f.name);
 window.addEventListener("dragover", (e) => {
   if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
 }, true);

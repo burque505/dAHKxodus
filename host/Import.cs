@@ -3,6 +3,7 @@
 // (dAHKxodus writes .docx, never the old format: the old file stays as it was).
 //   .doc  Word 97-2003: DocSharp's converter (lib\docsharp, built by build-docsharp.ps1 from the fork commit in
 //         docsharp.lock), then Docxodus's pass that puts elements in the order the standard gives
+//   .rtf  Rich Text Format: DocSharp's RTF converter (lib\docsharp too), then the same pass
 // What the file is comes from its first bytes, not its name: a ".doc" is often really an RTF file (WordPad and many
 // programs saved RTF under .doc) or a .docx renamed.
 using System.Xml.Linq;
@@ -11,7 +12,7 @@ using DocumentFormat.OpenXml.Packaging;
 
 public static class Import {
     // The extensions File > Open, dropping and Recent take besides Word's own (.docx, .docm, .dotx, .dotm).
-    public static readonly string[] Extensions = [".doc"];
+    public static readonly string[] Extensions = [".doc", ".rtf"];
 
     public static bool Handles(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -36,7 +37,7 @@ public static class Import {
         switch (KindOf(bytes)) {
             case Kind.Docx: return bytes;    // (a .docx under another name)
             case Kind.Doc: return Order(FromDoc(bytes));
-            case Kind.Rtf: throw new ImportException("import.rtfNotYet");
+            case Kind.Rtf: return Order(FromRtf(bytes));
             default: throw new ImportException("import.unknown");
         }
     }
@@ -56,6 +57,20 @@ public static class Import {
             throw;
         } catch (DocSharp.Binary.DocFileFormat.ByteParseException ex) when (ex.Message.Contains("Word 95")) {
             throw new ImportException("import.tooOld");
+        } catch (Exception ex) {
+            throw new ImportException("import.failed", ex.Message);
+        }
+    }
+
+    static byte[] FromRtf(byte[] bytes) {
+        try {
+            // RTF is 7-bit text with \'hh escapes the converter decodes by the file's code page (\ansicpg, \fcharset);
+            // Latin-1 keeps any raw 8-bit byte as the same value for it to decode the same way.
+            var rtf = System.Text.Encoding.Latin1.GetString(bytes);
+            using var output = new MemoryStream();
+            using (var docx = WordprocessingDocument.Create(output, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
+                new DocSharp.Docx.RtfToDocxConverter().BuildDocx(new StringReader(rtf), docx);
+            return output.ToArray();
         } catch (Exception ex) {
             throw new ImportException("import.failed", ex.Message);
         }
