@@ -34,11 +34,13 @@ public static class RtfDocx {
 	}
 
 	/// The .docx written from rtf, as bytes (dAHKxodus opens .rtf files with this: no file is written).
-	public static byte[] ToBytes(string rtf) {
+	/// wordCompatibility: the layout compatibility options and mode Word gives the RTF when it opens it (an RTF from an
+	/// older Word lays out as there: page breaks, spacing, tables); without, a .docx in Word's current mode.
+	public static byte[] ToBytes(string rtf, bool wordCompatibility = false) {
 		var root = Parse(rtf);
 		using var stream = new MemoryStream();
 		using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
-			new Writer(package).Run(root);
+			new Writer(package, wordCompatibility).Run(root);
 		return stream.ToArray();
 	}
 
@@ -162,6 +164,11 @@ public static class RtfDocx {
 	sealed class ParaFmt {
 		public int Style, Left, Right, First, Before, After, Sl, Ls, Ilvl, Outline = -1, Shading = -1;
 		public int Suffix;    // (iteration 87: AhkWord's \rtesuffix, what follows the list number: 1 a space, 2 nothing)
+		// a positioned frame (\absw, \posx.., \phmrg ..): set by any frame word; the rest only matter then
+		public bool Framed, FrLock;
+		public int FrW, FrH, FrX, FrY, FrHSpace, FrVSpace, FrDropLines;
+		public string? FrHAnchor, FrVAnchor, FrXAlign, FrYAlign, FrWrap, FrDrop;
+		public string FrameKey => Framed ? $"{FrW},{FrH},{FrX},{FrY},{FrHSpace},{FrVSpace},{FrDropLines},{FrHAnchor},{FrVAnchor},{FrXAlign},{FrYAlign},{FrWrap},{FrDrop},{FrLock}" : "";
 		public bool SlMult, Keep, KeepNext, PageBefore, Widow, Contextual, InTable;
 		public int Itap;    // (the table level: 1 a table, 2 a table nested in its cell, ...; 0 with \intbl means 1)
 		public char Align = 'l';
@@ -215,12 +222,25 @@ public static class RtfDocx {
 
 	sealed class PicData { public byte[] Data = Array.Empty<byte>(); public string Type = "png"; public long Cx, Cy; public string Alt = ""; }
 
+	// A floating shape ({\shp}): where it is (twips, from what), how text wraps, and what it is: a picture, a text box, a
+	// rectangle, an oval, a line. Props: its {\sp{\sn name}{\sv value}} properties (Word's drawing properties).
+	sealed class ShapeData {
+		public int Left, Top, Right, Bottom, Z, Wrap = 3, WrapSide;
+		public string RelH = "column", RelV = "paragraph";
+		public bool Behind;
+		public readonly Dictionary<string, string> Props = new(StringComparer.OrdinalIgnoreCase);
+		public PicData? Pic;
+		public List<OpenXmlElement>? Text;    // a text box's paragraphs and tables
+		public int Prop(string name, int fallback) => Props.TryGetValue(name, out var v) && int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : fallback;
+		public bool Flag(string name, bool fallback) => Props.TryGetValue(name, out var v) ? v.Trim() is not ("0" or "false") : fallback;
+	}
+
 	// ---- the paragraph being written: its pieces in order
-	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic }
+	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic, Shape }
 	sealed class Inline {
 		public K Kind; public CharFmt Fmt = null!; public string Key = "";
 		public readonly List<(char Type, string Text)> Pieces = new();    // t text, T tab, b line break, p page break, c column break, h no-break hyphen, s soft hyphen
-		public string Text = ""; public bool Lock; public int Id; public Note? Note; public PicData? Pic; public string? Url, Anchor;
+		public string Text = ""; public bool Lock; public int Id; public Note? Note; public PicData? Pic; public ShapeData? Shape; public string? Url, Anchor;
 	}
 
 	sealed class Story {
@@ -275,8 +295,12 @@ public static class RtfDocx {
 		int nextBookmark = 1;
 		uint nextPicture = 1;
 
-		public Writer(WordprocessingDocument package) {
+		readonly bool wordCompatibility;
+		readonly HashSet<string> docWords = new(StringComparer.Ordinal);    // (the RTF's \nouicompat and layout option words)
+
+		public Writer(WordprocessingDocument package, bool wordCompatibility = false) {
 			this.package = package;
+			this.wordCompatibility = wordCompatibility;
 			main = package.AddMainDocumentPart();
 			main.Document = new W.Document(new W.Body());
 		}
@@ -294,8 +318,9 @@ public static class RtfDocx {
 			WriteStyles();
 			WriteNumbering();
 			WriteSettings();
-			if (footnotes != null) footnotes.Footnotes!.Save();
-			if (endnotes != null) endnotes.Endnotes!.Save();
+			if (footnotes != null) { DeclareDrawingNamespaces(footnotes.Footnotes!); footnotes.Footnotes!.Save(); }
+			if (endnotes != null) { DeclareDrawingNamespaces(endnotes.Endnotes!); endnotes.Endnotes!.Save(); }
+			DeclareDrawingNamespaces(main.Document);
 			main.Document.Save();
 		}
 
@@ -334,6 +359,7 @@ public static class RtfDocx {
 				case "field": Field(g); return;
 				case "pict": Picture(g); return;
 				case "shppict": WalkKids(g); return;
+				case "shp": Shape(g); return;
 				case "footnote": Footnote(g); return;
 				case "header": case "headerl": case "headerr": case "headerf":
 				case "footer": case "footerl": case "footerr": case "footerf":
@@ -495,7 +521,36 @@ public static class RtfDocx {
 				case "landscape": docSect.Landscape = sect.Landscape = true; return;
 			}
 			if (CharWord(c, w, n) || ParaWord(p, w, n) || SectWord(w, n) || TableWord(w, n) || BorderWord(w, n)) return;
+			if (w == "nouicompat" || CompatOptions.Any(o => o.Rtf == w)) docWords.Add(w);
 		}
+
+		// Word's layout compatibility options and the RTF document words that carry them, in w:compat's order (found
+		// with Word itself: each option set in turn, saved as RTF and as .docx). On: the option is on when the word is
+		// there; otherwise it is on when the word is NOT there (RTF without the word means Word's older behavior).
+		static readonly (string Element, string Rtf, bool On)[] CompatOptions = {
+			("useSingleBorderforContiguousCells", "otblrul", true), ("wpJustification", "wpjst", true), ("noTabHangInd", "notabind", true),
+			("noLeading", "nolead", true), ("spaceForUL", "nospaceforul", false), ("noColumnBalance", "nocolbal", true),
+			("balanceSingleByteDoubleByteWidth", "dntblnsbdb", false), ("noExtraLineSpacing", "lytexcttp", true),
+			("doNotLeaveBackslashAlone", "noxlattoyen", false), ("ulTrailSpace", "noultrlspc", false), ("doNotExpandShiftReturn", "expshrtn", false),
+			("spacingInWholePoints", "truncex", true), ("lineWrapLikeWord6", "oldlinewrap", true), ("printBodyTextBeforeHeader", "bdbfhdr", true),
+			("printColBlack", "prcolbl", true), ("showBreaksInFrames", "brkfrm", true), ("subFontBySize", "subfontbysize", true),
+			("suppressBottomSpacing", "sprsbsp", true), ("suppressTopSpacing", "sprstsp", true), ("suppressSpacingAtTopOfPage", "sprstsm", true),
+			("suppressTopSpacingWP", "sprslnsp", true), ("suppressSpBfAfterPgBrk", "sprsspbf", true), ("swapBordersFacingPages", "swpbdr", true),
+			("convMailMergeEsc", "cvmme", true), ("truncateFontHeightsLikeWP6", "truncatefontheight", true), ("mwSmallCaps", "msmcap", true),
+			("usePrinterMetrics", "lytprtmet", true), ("doNotSuppressParagraphBorders", "bdrrlswsix", true), ("wrapTrailSpaces", "wraptrsp", true),
+			("footnoteLayoutLikeWW8", "ftnlytwnine", false), ("shapeLayoutLikeWW8", "splytwnine", false), ("alignTablesRowByRow", "alntblind", false),
+			("forgetLastTabAlignment", "useltbaln", false), ("adjustLineHeightInTable", "nolnhtadjtbl", false), ("autoSpaceLikeWord95", "oldas", true),
+			("noSpaceRaiseLower", "noextrasprl", true), ("doNotUseHTMLParagraphAutoSpacing", "htmautsp", false), ("layoutRawTableWidth", "lytcalctblwd", false),
+			("layoutTableRowsApart", "lyttblrtgr", false), ("useWord97LineBreakRules", "lnbrkrule", false), ("doNotBreakWrappedTables", "nobrkwrptbl", false),
+			("doNotSnapToGridInCell", "snaptogridincell", false), ("selectFldWithFirstOrLastChar", "allowfieldendsel", false),
+			("doNotWrapTextWithPunct", "wrppunct", false), ("doNotUseEastAsianBreakRules", "asianbrkrule", false), ("useWord2002TableStyleRules", "newtblstyruls", false),
+			("growAutofit", "nogrowautofit", false), ("useNormalStyleForList", "usenormstyforlist", false), ("doNotUseIndentAsNumberingTabStop", "noindnmbrts", false),
+			("useAltKinsokuLineBreakRules", "felnbrelev", false), ("allowSpaceOfSameStyleInTable", "nocxsptable", false), ("doNotSuppressIndentation", "indrlsweleven", false),
+			("doNotAutofitConstrainedTables", "noafcnsttbl", false), ("autofitToFirstFixedWidthCell", "afelev", false), ("underlineTabInNumList", "utinl", false),
+			("displayHangulFixedWidth", "hwelev", false), ("splitPgBreakAndParaMark", "spltpgpar", false), ("doNotVertAlignCellWithSp", "notcvasp", false),
+			("doNotBreakConstrainedForcedTable", "notbrkcnstfrctbl", false), ("doNotVertAlignInTxbx", "notvatxbx", false), ("useAnsiKerningPairs", "krnprsnet", false),
+			("cachedColBalance", "cachedcolbal", false),
+		};
 
 		static bool On(int? n) => n is null or not 0;
 
@@ -591,7 +646,43 @@ public static class RtfDocx {
 				case "brdrb": border = f.Borders[2] = new Border(); return true;
 				case "brdrr": border = f.Borders[3] = new Border(); return true;
 				case "box": border = new Border(); for (int k = 0; k < 4; k++) f.Borders[k] = border; return true;
-				case "nooverflow": case "nocwrap": case "aspalpha": case "aspnum": case "faauto": case "adjustright": case "rtlpar": case "ltrpar": case "sbauto": case "saauto": case "nosnaplinegrid": case "pararsid": case "yts": case "noline": case "hyphpar": case "wrapdefault":
+				// a positioned frame (w:framePr)
+				case "absw": f.Framed = true; f.FrW = n ?? 0; return true;
+				case "absh": f.Framed = true; f.FrH = n ?? 0; return true;
+				case "phmrg": f.Framed = true; f.FrHAnchor = "margin"; return true;
+				case "phpg": f.Framed = true; f.FrHAnchor = "page"; return true;
+				case "phcol": f.Framed = true; f.FrHAnchor = "text"; return true;
+				case "posx": f.Framed = true; f.FrX = n ?? 0; f.FrXAlign = null; return true;
+				case "posnegx": f.Framed = true; f.FrX = -(n ?? 0); f.FrXAlign = null; return true;
+				case "posxc": f.Framed = true; f.FrXAlign = "center"; return true;
+				case "posxl": f.Framed = true; f.FrXAlign = "left"; return true;
+				case "posxr": f.Framed = true; f.FrXAlign = "right"; return true;
+				case "posxi": f.Framed = true; f.FrXAlign = "inside"; return true;
+				case "posxo": f.Framed = true; f.FrXAlign = "outside"; return true;
+				case "pvmrg": f.Framed = true; f.FrVAnchor = "margin"; return true;
+				case "pvpg": f.Framed = true; f.FrVAnchor = "page"; return true;
+				case "pvpara": f.Framed = true; f.FrVAnchor = "text"; return true;
+				case "posy": f.Framed = true; f.FrY = n ?? 0; f.FrYAlign = null; return true;
+				case "posnegy": f.Framed = true; f.FrY = -(n ?? 0); f.FrYAlign = null; return true;
+				case "posyc": f.Framed = true; f.FrYAlign = "center"; return true;
+				case "posyt": f.Framed = true; f.FrYAlign = "top"; return true;
+				case "posyb": f.Framed = true; f.FrYAlign = "bottom"; return true;
+				case "posyin": f.Framed = true; f.FrYAlign = "inline"; return true;
+				case "posyil": f.Framed = true; f.FrYAlign = "inside"; return true;
+				case "posyout": f.Framed = true; f.FrYAlign = "outside"; return true;
+				case "dxfrtext": f.FrHSpace = f.FrVSpace = n ?? 0; return true;
+				case "dfrmtxtx": f.FrHSpace = n ?? 0; return true;
+				case "dfrmtxty": f.FrVSpace = n ?? 0; return true;
+				case "abslock": f.FrLock = On(n); return true;
+				case "dropcapli": f.FrDropLines = n ?? 0; return true;
+				case "dropcapt": f.Framed = true; f.FrDrop = n == 2 ? "margin" : "drop"; return true;
+				case "wrapdefault": f.FrWrap = null; return true;
+				case "wraparound": f.FrWrap = "around"; return true;
+				case "wraptight": f.FrWrap = "tight"; return true;
+				case "wrapthrough": f.FrWrap = "through"; return true;
+				case "nowrap": f.FrWrap = "notBeside"; return true;
+				case "overlay": return true;
+				case "nooverflow": case "nocwrap": case "aspalpha": case "aspnum": case "faauto": case "adjustright": case "rtlpar": case "ltrpar": case "sbauto": case "saauto": case "nosnaplinegrid": case "pararsid": case "yts": case "noline": case "hyphpar":
 					return true;
 			}
 			return false;
@@ -1062,6 +1153,10 @@ public static class RtfDocx {
 		}
 
 		void Picture(Grp g) {
+			if (ReadPicture(g) is { } pic) Mark(K.Pic, i => i.Pic = pic);
+		}
+
+		PicData? ReadPicture(Grp g) {
 			var pic = new PicData();
 			int picw = 0, pich = 0, goalW = 0, goalH = 0, scaleX = 100, scaleY = 100;
 			var hex = new StringBuilder();
@@ -1090,18 +1185,18 @@ public static class RtfDocx {
 						break;
 				}
 			}
-			if (pic.Type == "dib") return;
+			if (pic.Type == "dib") return null;
 			string digits = new string(hex.ToString().Where(Uri.IsHexDigit).ToArray());
 			if (digits.Length % 2 == 1) digits = digits[..^1];
 			try { pic.Data = binary ?? Convert.FromHexString(digits); }
-			catch { return; }
-			if (pic.Data.Length == 0) return;
+			catch { return null; }
+			if (pic.Data.Length == 0) return null;
 			long twW = goalW > 0 ? goalW : picw * 1440L / 2540, twH = goalH > 0 ? goalH : pich * 1440L / 2540;
 			twW = twW * scaleX / 100; twH = twH * scaleY / 100;
 			if (twW <= 0 || twH <= 0) { twW = 1440; twH = 1440; }
 			pic.Cx = twW * 635; pic.Cy = twH * 635;
 			if (pic.Type == "wmf") pic.Data = PlaceableWmf(pic.Data, (int)twW, (int)twH);
-			Mark(K.Pic, i => i.Pic = pic);
+			return pic;
 		}
 
 		// RTF keeps a metafile without the "placeable" header a .wmf file has
@@ -1152,6 +1247,63 @@ public static class RtfDocx {
 			return note;
 		}
 
+		// ---- floating shapes: {\shp{\*\shpinst \shpleft..\shpbottom \shpbx.. \shpby.. \shpwr.. {\sp{\sn name}{\sv value}}...
+		// {\shptxt text box text}}{\shprslt the same drawn for older readers}}. A picture (pib), a text box and the simple
+		// shapes become floating drawings; any other shape (a group, WordArt ...) gets its \shprslt, as before.
+
+		void Shape(Grp g) {
+			var inst = g.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == "shpinst");
+			var fallback = g.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == "shprslt");
+			void Fallback() { if (fallback != null) Walk(fallback); }
+			if (inst == null) { Fallback(); return; }
+			var shape = new ShapeData();
+			Grp? text = null;
+			foreach (var item in inst.Kids) {
+				switch (item) {
+					case Cw { Word: "shpleft" } x: shape.Left = x.N ?? 0; break;
+					case Cw { Word: "shptop" } x: shape.Top = x.N ?? 0; break;
+					case Cw { Word: "shpright" } x: shape.Right = x.N ?? 0; break;
+					case Cw { Word: "shpbottom" } x: shape.Bottom = x.N ?? 0; break;
+					case Cw { Word: "shpbxpage" }: shape.RelH = "page"; break;
+					case Cw { Word: "shpbxmargin" }: shape.RelH = "margin"; break;
+					case Cw { Word: "shpbxcolumn" }: shape.RelH = "column"; break;
+					case Cw { Word: "shpbxignore" }: shape.RelH = ""; break;    // (then posrelh says)
+					case Cw { Word: "shpbypage" }: shape.RelV = "page"; break;
+					case Cw { Word: "shpbymargin" }: shape.RelV = "margin"; break;
+					case Cw { Word: "shpbypara" }: shape.RelV = "paragraph"; break;
+					case Cw { Word: "shpbyignore" }: shape.RelV = ""; break;    // (then posrelv says)
+					case Cw { Word: "shpwr" } x: shape.Wrap = x.N ?? 3; break;
+					case Cw { Word: "shpwrk" } x: shape.WrapSide = x.N ?? 0; break;
+					case Cw { Word: "shpfblwtxt" } x: shape.Behind = x.N == 1; break;
+					case Cw { Word: "shpz" } x: shape.Z = x.N ?? 0; break;
+					case Grp sp when DestOf(sp) == "sp": {
+						var sn = sp.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == "sn");
+						var sv = sp.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == "sv");
+						if (sn == null || sv == null) break;
+						string name = PlainText(sn).Trim();
+						if (name == "pib") { if (sv.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == "pict") is { } pict) shape.Pic = ReadPicture(pict); }
+						else shape.Props[name] = PlainText(sv);
+						break;
+					}
+					case Grp t when DestOf(t) == "shptxt": text = t; break;
+				}
+			}
+			if (shape.Flag("fHidden", false)) return;
+			int type = shape.Prop("shapeType", 1);
+			bool drawn = shape.Pic != null || text != null || type is 1 or 2 or 3 or 20 or 202;
+			if (!drawn || shape.Right == shape.Left && shape.Bottom == shape.Top) { Fallback(); return; }
+			if (text != null) {
+				// the text box's text: paragraphs (and tables) of their own, in the part the shape is in
+				var saved = (story, lastPn, row, cell);
+				story = new Story { Part = saved.story.Part };
+				WalkInside(text);
+				FinishStory(story);
+				shape.Text = story.Blocks.Count > 0 ? story.Blocks.ToList() : new List<OpenXmlElement> { new W.Paragraph() };
+				(story, lastPn, row, cell) = saved;
+			}
+			Mark(K.Shape, i => i.Shape = shape);
+		}
+
 		void HeaderFooter(Grp g, string word) {
 			bool header = word.StartsWith("header", StringComparison.Ordinal);
 			OpenXmlPart part = header ? main.AddNewPart<HeaderPart>() : main.AddNewPart<FooterPart>();
@@ -1160,8 +1312,8 @@ public static class RtfDocx {
 			WalkInside(g);
 			FinishStory(story);
 			if (story.Blocks.Count == 0 || story.Blocks[^1] is W.Table) story.Blocks.Add(new W.Paragraph());
-			if (part is HeaderPart hp) { hp.Header = new W.Header(story.Blocks); hp.Header.Save(); }
-			else if (part is FooterPart fp) { fp.Footer = new W.Footer(story.Blocks); fp.Footer.Save(); }
+			if (part is HeaderPart hp) { hp.Header = new W.Header(story.Blocks); DeclareDrawingNamespaces(hp.Header); hp.Header.Save(); }
+			else if (part is FooterPart fp) { fp.Footer = new W.Footer(story.Blocks); DeclareDrawingNamespaces(fp.Footer); fp.Footer.Save(); }
 			string type = word[^1] switch { 'f' => "first", 'l' => "even", _ => "default" };
 			sect.Refs.RemoveAll(r => r.Header == header && r.Type == type);
 			sect.Refs.Add((header, type, main.GetIdOfPart(part)));
@@ -1389,6 +1541,9 @@ public static class RtfDocx {
 					case K.Pic:
 						if (item.Pic is { } pic && Drawing(st.Part, pic) is { } drawing) container.Append(NewRun(item.Fmt, basisC, drawing));
 						break;
+					case K.Shape:
+						if (item.Shape is { } shape && ShapeRun(st.Part, shape) is { } shapeRun) container.Append(shapeRun);
+						break;
 				}
 			}
 			return para;
@@ -1402,13 +1557,18 @@ public static class RtfDocx {
 			return run;
 		}
 
-		W.Drawing? Drawing(OpenXmlPart part, PicData pic) {
+		// the picture as an image part of the part it is in; its relationship ID
+		static string ImageRelationship(OpenXmlPart part, PicData pic) {
 			var type = pic.Type switch { "jpeg" => ImagePartType.Jpeg, "emf" => ImagePartType.Emf, "wmf" => ImagePartType.Wmf, _ => ImagePartType.Png };
 			ImagePart image = part switch {
 				MainDocumentPart m => m.AddImagePart(type), HeaderPart h => h.AddImagePart(type), FooterPart f => f.AddImagePart(type),
 				FootnotesPart fn => fn.AddImagePart(type), EndnotesPart en => en.AddImagePart(type), _ => throw new InvalidOperationException() };
 			using (var stream = new MemoryStream(pic.Data)) image.FeedData(stream);
-			string rel = part.GetIdOfPart(image);
+			return part.GetIdOfPart(image);
+		}
+
+		W.Drawing? Drawing(OpenXmlPart part, PicData pic) {
+			string rel = ImageRelationship(part, pic);
 			uint id = nextPicture++;
 			string name = "Picture " + id;
 			return new W.Drawing(new DW.Inline(
@@ -1424,6 +1584,105 @@ public static class RtfDocx {
 							new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }))
 				) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" })
 			) { DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U });
+		}
+
+		// The prefixes floating shapes use, on the part's root as Word has them: mc:Choice Requires="wps" names a prefix,
+		// and a reader that rebuilds the runs (the dAHKxodus engine does) loses the declarations on the run itself.
+		static void DeclareDrawingNamespaces(OpenXmlPartRootElement root) {
+			foreach (var (prefix, uri) in new[] {
+				("wp", "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"),
+				("a", "http://schemas.openxmlformats.org/drawingml/2006/main"),
+				("pic", "http://schemas.openxmlformats.org/drawingml/2006/picture"),
+				("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+				("wps", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"),
+				("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006") }) {
+				if (root.LookupNamespace(prefix) == null) root.AddNamespaceDeclaration(prefix, uri);
+			}
+		}
+
+		// A floating shape as Word writes it: a w:drawing with a wp:anchor, holding a picture or a DrawingML shape (a
+		// shape inside mc:AlternateContent, Choice Requires="wps", which readers without Word 2010 shapes skip).
+		W.Run? ShapeRun(OpenXmlPart part, ShapeData s) {
+			static long Emu(long twips) => twips * 635;
+			static string X(string text) => System.Security.SecurityElement.Escape(text) ?? "";
+			static string? Rgb(ShapeData s, string name) {
+				// (BGR; a value with a high byte names a system or scheme color, which has no RGB here)
+				if (!s.Props.ContainsKey(name)) return null;
+				int v = s.Prop(name, -1);
+				return v < 0 || (v >> 24) != 0 ? null : $"{v & 0xFF:X2}{(v >> 8) & 0xFF:X2}{(v >> 16) & 0xFF:X2}";
+			}
+			long cx = Emu(Math.Abs(s.Right - s.Left)), cy = Emu(Math.Abs(s.Bottom - s.Top));
+			uint id = nextPicture++;
+			int type = s.Prop("shapeType", 1);
+			string name = s.Props.TryGetValue("wzName", out var n) && n.Trim().Length > 0 ? n.Trim() : (s.Pic != null ? "Picture " : type == 202 ? "Text Box " : "Shape ") + id;
+			string descr = s.Props.TryGetValue("wzDescription", out var d) ? d : s.Pic?.Alt ?? "";
+
+			string relH = s.RelH != "" ? s.RelH : s.Prop("posrelh", 2) switch { 0 => "margin", 1 => "page", 3 => "character", _ => "column" };
+			string relV = s.RelV != "" ? s.RelV : s.Prop("posrelv", 2) switch { 0 => "margin", 1 => "page", 3 => "line", _ => "paragraph" };
+			string posH = s.Prop("posh", 0) switch {
+				1 => "<wp:align>left</wp:align>", 2 => "<wp:align>center</wp:align>", 3 => "<wp:align>right</wp:align>",
+				4 => "<wp:align>inside</wp:align>", 5 => "<wp:align>outside</wp:align>",
+				_ => $"<wp:posOffset>{Emu(Math.Min(s.Left, s.Right))}</wp:posOffset>" };
+			string posV = s.Prop("posv", 0) switch {
+				1 => "<wp:align>top</wp:align>", 2 => "<wp:align>center</wp:align>", 3 => "<wp:align>bottom</wp:align>",
+				4 => "<wp:align>inside</wp:align>", 5 => "<wp:align>outside</wp:align>",
+				_ => $"<wp:posOffset>{Emu(Math.Min(s.Top, s.Bottom))}</wp:posOffset>" };
+			string side = s.WrapSide switch { 1 => "left", 2 => "right", 3 => "largest", _ => "bothSides" };
+			// (tight and through wrapping need the shape's outline; square is the nearest)
+			string wrap = s.Wrap switch { 1 => "<wp:wrapTopAndBottom/>", 2 or 4 or 5 => $"<wp:wrapSquare wrapText=\"{side}\"/>", _ => "<wp:wrapNone/>" };
+			bool behind = s.Behind || s.Flag("fBehindDocument", false);
+			long height = Math.Max(0, s.Props.ContainsKey("dhgt") ? s.Prop("dhgt", 0) : s.Z);
+
+			string graphic;
+			if (s.Pic is { } pic) {
+				string rel = ImageRelationship(part, pic);
+				graphic = "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>"
+					+ $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{X(name)}\" descr=\"{X(descr)}\"/><pic:cNvPicPr/></pic:nvPicPr>"
+					+ $"<pic:blipFill><a:blip r:embed=\"{rel}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
+					+ $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>"
+					+ "</pic:pic></a:graphicData>";
+			} else {
+				bool line = type == 20;
+				string geometry = type switch { 2 => "roundRect", 3 => "ellipse", 20 => "line", _ => "rect" };
+				string flip = (s.Flag("fFlipH", false) ? " flipH=\"1\"" : "") + (s.Flag("fFlipV", false) ? " flipV=\"1\"" : "");
+				int rotation = s.Prop("rotation", 0);    // (16.16 fixed degrees)
+				if (rotation != 0) flip += $" rot=\"{(long)Math.Round(rotation / 65536.0 * 60000)}\"";
+				string fill = !line && s.Flag("fFilled", true) ? $"<a:solidFill><a:srgbClr val=\"{Rgb(s, "fillColor") ?? "FFFFFF"}\"/></a:solidFill>" : "<a:noFill/>";
+				string outline = s.Flag("fLine", true)
+					? $"<a:ln w=\"{Math.Max(0, s.Prop("lineWidth", 9525))}\"><a:solidFill><a:srgbClr val=\"{Rgb(s, "lineColor") ?? "000000"}\"/></a:solidFill></a:ln>"
+					: "<a:ln><a:noFill/></a:ln>";
+				string body = "";
+				if (s.Text != null) {
+					string anchorText = s.Prop("anchorText", 0) switch { 1 or 4 => "ctr", 2 or 5 => "b", _ => "t" };
+					string fit = s.Flag("fFitShapeToText", false) ? "<a:spAutoFit/>" : "<a:noAutofit/>";
+					// the text's direction: 1 and 3 top to bottom, 2 bottom to top, 5 stacked
+					string vert = s.Prop("txflTextFlow", 0) switch { 1 or 3 => "vert", 2 => "vert270", 5 => "eaVert", _ => "horz" };
+					body = "<wps:txbx><w:txbxContent>" + string.Concat(s.Text.Select(b => b.OuterXml)) + "</w:txbxContent></wps:txbx>"
+						+ $"<wps:bodyPr rot=\"0\" vert=\"{vert}\" wrap=\"square\" lIns=\"{s.Prop("dxTextLeft", 91440)}\" tIns=\"{s.Prop("dyTextTop", 45720)}\" rIns=\"{s.Prop("dxTextRight", 91440)}\" bIns=\"{s.Prop("dyTextBottom", 45720)}\" anchor=\"{anchorText}\" anchorCtr=\"0\">{fit}</wps:bodyPr>";
+				} else body = "<wps:bodyPr/>";
+				graphic = "<a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp>"
+					+ (s.Text != null ? "<wps:cNvSpPr txBox=\"1\"/>" : "<wps:cNvSpPr/>")
+					+ $"<wps:spPr><a:xfrm{flip}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"{geometry}\"><a:avLst/></a:prstGeom>{fill}{outline}</wps:spPr>"
+					+ body + "</wps:wsp></a:graphicData>";
+			}
+			string anchor = $"<wp:anchor distT=\"{s.Prop("dyWrapDistTop", 0)}\" distB=\"{s.Prop("dyWrapDistBottom", 0)}\" distL=\"{s.Prop("dxWrapDistLeft", 114300)}\" distR=\"{s.Prop("dxWrapDistRight", 114300)}\""
+				+ $" simplePos=\"0\" relativeHeight=\"{height}\" behindDoc=\"{(behind ? 1 : 0)}\" locked=\"0\" layoutInCell=\"{(s.Flag("fLayoutInCell", true) ? 1 : 0)}\" allowOverlap=\"1\">"
+				+ "<wp:simplePos x=\"0\" y=\"0\"/>"
+				+ $"<wp:positionH relativeFrom=\"{relH}\">{posH}</wp:positionH><wp:positionV relativeFrom=\"{relV}\">{posV}</wp:positionV>"
+				+ $"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}"
+				+ $"<wp:docPr id=\"{id}\" name=\"{X(name)}\" descr=\"{X(descr)}\"/><wp:cNvGraphicFramePr/>"
+				+ $"<a:graphic>{graphic}</a:graphic></wp:anchor>";
+			string drawing = "<w:drawing>" + anchor + "</w:drawing>";
+			string content = s.Pic != null ? drawing : "<mc:AlternateContent><mc:Choice Requires=\"wps\">" + drawing + "</mc:Choice></mc:AlternateContent>";
+			const string ns = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+				+ " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
+				+ " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+				+ " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\""
+				+ " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+				+ " xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\""
+				+ " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"";
+			try { return new W.Run($"<w:r {ns}>{content}</w:r>"); }
+			catch { return null; }
 		}
 
 		// ---- properties: what differs from the basis (the style, or the defaults)
@@ -1447,6 +1706,7 @@ public static class RtfDocx {
 			if (f.KeepNext != b.KeepNext) pPr.Append(new W.KeepNext { Val = f.KeepNext });
 			if (f.Keep != b.Keep) pPr.Append(new W.KeepLines { Val = f.Keep });
 			if (f.PageBefore != b.PageBefore) pPr.Append(new W.PageBreakBefore { Val = f.PageBefore });
+			if (f.Framed && f.FrameKey != b.FrameKey) pPr.Append(FrameOf(f));
 			if (f.Widow != b.Widow) pPr.Append(new W.WidowControl { Val = f.Widow });
 			if (numbering is { } num) pPr.Append(new W.NumberingProperties(new W.NumberingLevelReference { Val = num.Level }, new W.NumberingId { Val = num.Id }));
 			string BordersKey(ParaFmt x) => string.Join(";", x.Borders.Select(y => y?.Key ?? "-"));
@@ -1481,6 +1741,26 @@ public static class RtfDocx {
 			if (f.Align != b.Align) pPr.Append(new W.Justification { Val = f.Align switch {
 				'c' => W.JustificationValues.Center, 'r' => W.JustificationValues.Right, 'j' => W.JustificationValues.Both, 'd' => W.JustificationValues.Distribute, _ => W.JustificationValues.Left } });
 			if (f.Outline != b.Outline && f.Outline is >= 0 and <= 9) pPr.Append(new W.OutlineLevel { Val = f.Outline });
+		}
+
+		// a positioned frame: \absw/\absh (a negative height exact, positive at least), \ph../\pv.. what it is placed
+		// from, \posx../\posy.. where (twips, or an alignment), \wrap.. how text goes around it, \dropcapt a drop cap
+		static W.FrameProperties FrameOf(ParaFmt f) {
+			var frame = new W.FrameProperties();
+			if (f.FrDrop != null) { frame.DropCap = f.FrDrop == "margin" ? W.DropCapLocationValues.Margin : W.DropCapLocationValues.Drop; if (f.FrDropLines > 0) frame.Lines = f.FrDropLines; }
+			if (f.FrW > 0) frame.Width = Tw(f.FrW);
+			if (f.FrH != 0) { frame.Height = (uint)Math.Abs(f.FrH); frame.HeightType = f.FrH < 0 ? W.HeightRuleValues.Exact : W.HeightRuleValues.AtLeast; }
+			if (f.FrVSpace > 0) frame.VerticalSpace = Tw(f.FrVSpace);
+			if (f.FrHSpace > 0) frame.HorizontalSpace = Tw(f.FrHSpace);
+			if (f.FrWrap != null) frame.Wrap = f.FrWrap switch { "around" => W.TextWrappingValues.Around, "tight" => W.TextWrappingValues.Tight, "through" => W.TextWrappingValues.Through, _ => W.TextWrappingValues.NotBeside };
+			frame.HorizontalPosition = f.FrHAnchor switch { "margin" => W.HorizontalAnchorValues.Margin, "page" => W.HorizontalAnchorValues.Page, _ => W.HorizontalAnchorValues.Text };
+			frame.VerticalPosition = f.FrVAnchor switch { "margin" => W.VerticalAnchorValues.Margin, "page" => W.VerticalAnchorValues.Page, _ => W.VerticalAnchorValues.Text };
+			if (f.FrXAlign != null) frame.XAlign = f.FrXAlign switch { "center" => W.HorizontalAlignmentValues.Center, "right" => W.HorizontalAlignmentValues.Right, "inside" => W.HorizontalAlignmentValues.Inside, "outside" => W.HorizontalAlignmentValues.Outside, _ => W.HorizontalAlignmentValues.Left };
+			else if (f.FrX != 0) frame.X = Tw(f.FrX);
+			if (f.FrYAlign != null) frame.YAlign = f.FrYAlign switch { "center" => W.VerticalAlignmentValues.Center, "bottom" => W.VerticalAlignmentValues.Bottom, "inside" => W.VerticalAlignmentValues.Inside, "outside" => W.VerticalAlignmentValues.Outside, "inline" => W.VerticalAlignmentValues.Inline, _ => W.VerticalAlignmentValues.Top };
+			else frame.Y = Tw(f.FrY);
+			if (f.FrLock) frame.AnchorLock = true;
+			return frame;
 		}
 
 		static W.TabStop TabOf(TabStop t) => new W.TabStop {
@@ -1637,7 +1917,16 @@ public static class RtfDocx {
 			settings.Append(new W.DefaultTabStop { Val = (short)Math.Clamp(defTab, 1, short.MaxValue) });
 			if (facing) settings.Append(new W.EvenAndOddHeaders());
 			settings.Append(new W.CharacterSpacingControl { Val = W.CharacterSpacingValues.DoNotCompress });
-			settings.Append(new W.Compatibility(new W.CompatibilitySetting { Name = W.CompatSettingNameValues.CompatibilityMode, Uri = "http://schemas.microsoft.com/office/word", Val = "15" }));
+			if (wordCompatibility) {
+				// As Word opens the RTF: the layout options the RTF's words give, in compatibility mode 11 (Word 2003) for an
+				// RTF without \nouicompat, otherwise 12 (Word's RTF has no newer mode)
+				const string w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+				string mode = docWords.Contains("nouicompat") ? "12" : "11";
+				string options = string.Concat(CompatOptions.Where(o => docWords.Contains(o.Rtf) == o.On).Select(o => $"<w:{o.Element}/>"));
+				settings.Append(new W.Compatibility($"<w:compat xmlns:w=\"{w}\">{options}<w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{mode}\"/></w:compat>"));
+			} else {
+				settings.Append(new W.Compatibility(new W.CompatibilitySetting { Name = W.CompatSettingNameValues.CompatibilityMode, Uri = "http://schemas.microsoft.com/office/word", Val = "15" }));
+			}
 			part.Settings = settings;
 			part.Settings.Save();
 		}

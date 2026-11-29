@@ -67,7 +67,8 @@ public static class Import {
         try {
             // RTF is 7-bit text with \'hh escapes the converter decodes by the file's code page (\ansicpg, \fcharset);
             // Latin-1 keeps any raw 8-bit byte as the same value for it to decode the same way.
-            return RtfDocx.ToBytes(System.Text.Encoding.Latin1.GetString(bytes));
+            // (wordCompatibility: laid out as Word lays the RTF out, as a .doc keeps its own compatibility options)
+            return RtfDocx.ToBytes(System.Text.Encoding.Latin1.GetString(bytes), wordCompatibility: true);
         } catch (Exception ex) {
             throw new ImportException("import.failed", ex.Message);
         }
