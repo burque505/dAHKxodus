@@ -1568,6 +1568,10 @@ function relabel() {
     if (text) document.documentElement.style.setProperty(`--docx-section-break-${type}`, JSON.stringify(text));
     else document.documentElement.style.removeProperty(`--docx-section-break-${type}`);
   }
+  // Show ¶'s page-break label in page view.
+  const pageBreak = ui.ribbon?.["Page break"];
+  if (pageBreak) document.documentElement.style.setProperty("--docx-page-break", JSON.stringify(pageBreak));
+  else document.documentElement.style.removeProperty("--docx-page-break");
 }
 
 // --- Printing and PDF: the host asks (preparePrint) and prints this page; the print CSS above shows the pages only.
