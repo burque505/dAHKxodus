@@ -152,8 +152,15 @@ public static class RtfDocx {
 		public bool B, I, Strike, DStrike, Caps, SCaps, Hidden, Outline, Shadow, Emboss, Imprint;
 		public string Ul = "";
 		public int Style;    // (the character style, \cs: 0 none)
+		// tracked changes: inserted (\revised \revauth \revdttm), deleted (\deleted \revauthdel \revdttmdel), moved
+		// (\mvf from, \mvt to), and a formatting change (\crauth \crdate, the formatting before it {\*\oldcprops})
+		public bool Inserted, Deleted, MoveFrom, MoveTo;
+		public int InsAuth, DelAuth, CrAuth = -1;
+		public long InsDate, DelDate, CrDate;
+		public CharFmt? OldC;
 		public CharFmt Clone() => (CharFmt)MemberwiseClone();
-		public string Key => $"{Font}|{Size}|{Color}|{Highlight}|{Back}|{Vert}|{Spacing}|{Scale}|{Position}|{B}{I}{Strike}{DStrike}{Caps}{SCaps}{Hidden}{Outline}{Shadow}{Emboss}{Imprint}|{Ul}|{Style}";
+		public string Key => $"{Font}|{Size}|{Color}|{Highlight}|{Back}|{Vert}|{Spacing}|{Scale}|{Position}|{B}{I}{Strike}{DStrike}{Caps}{SCaps}{Hidden}{Outline}{Shadow}{Emboss}{Imprint}|{Ul}|{Style}"
+			+ (Inserted || Deleted || CrAuth >= 0 ? $"|{Inserted}{InsAuth},{InsDate}|{Deleted}{DelAuth},{DelDate}|{MoveFrom}{MoveTo}|{CrAuth},{CrDate},{OldC?.Key}" : "");
 		// This (a paragraph style's) formatting with table's wherever this one has reference's: a cell's paragraph style
 		// over its table style.
 		public CharFmt Under(CharFmt table, CharFmt reference) {
@@ -205,6 +212,10 @@ public static class RtfDocx {
 		public List<TabStop> Tabs = new();
 		public char TabKind = 'l', TabLeader = 'n';
 		public PnDef? Pn;
+		// a tracked paragraph-format change: by whom and when (\prauth \prdate), and the format before it ({\*\oldpprops})
+		public int PrAuth = -1;
+		public long PrDate;
+		public ParaFmt? OldP;
 		public Border?[] Borders = new Border?[4];    // top, left, bottom, right
 		public ParaFmt Clone() {
 			var p = (ParaFmt)MemberwiseClone();
@@ -243,6 +254,7 @@ public static class RtfDocx {
 		public int Gap, Left, Height;
 		public int Style;    // (the table style, \ts: 0 none)
 		public int? PadL, PadR;
+		public CharFmt? Revision;    // (an inserted or deleted row: the \revised/\deleted its \row was given)
 		public char Align = 'l';
 		public bool Header, Keep;
 		public List<CellDef> Cells = new();
@@ -304,7 +316,8 @@ public static class RtfDocx {
 	}
 
 	// ---- the paragraph being written: its pieces in order
-	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic, Shape, CmStart, CmEnd, CmRef, CmMark }
+	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic, Shape, CmStart, CmEnd, CmRef, CmMark,
+		MvFromStart, MvFromEnd, MvToStart, MvToEnd }
 	sealed class Inline {
 		public K Kind; public CharFmt Fmt = null!; public string Key = "";
 		public readonly List<(char Type, string Text)> Pieces = new();    // t text, T tab, b line break, p page break, c column break, h no-break hyphen, s soft hyphen
@@ -344,6 +357,12 @@ public static class RtfDocx {
 		readonly List<FontInfo?> fonts = new();
 		readonly List<string?> colors = new();
 		readonly Dictionary<int, StyleDef> styles = new();
+		// tracked changes: the authors ({\*\revtbl}, by index), whether the document tracks them (\revisions), the next
+		// revision id, and the moves' range ids by name
+		readonly List<string> revAuthors = new();
+		bool trackRevisions;
+		int nextRevision = 1;
+		readonly Dictionary<string, int> moveRanges = new(StringComparer.Ordinal);
 		bool styleFlags;    // (the style sheet marks its primary styles, \sqformat, as Word's does; without, every paragraph style is one)
 		int defaultFont, ansiCodePage = 1252, defTab = 720;
 		bool facing;
@@ -461,7 +480,15 @@ public static class RtfDocx {
 				}
 				case "nonesttables": return;    // (the text for readers without nested tables)
 				case "info": case "listtext": case "nonshppict": case "fldinst": case "ftnsep": case "ftnsepc": case "aftnsep": case "aftnsepc":
-				case "revtbl": case "rsidtbl": case "filetbl": case "xmlnstbl": case "object": case "colorschememapping": case "themedata":
+				case "revtbl":
+					foreach (var entry in g.Kids.OfType<Grp>()) revAuthors.Add(PlainText(entry).Split(';')[0].Trim());
+					return;
+				// (a move's range: its name, and the same id at both ends)
+				case "mvfmf": Mark(K.MvFromStart, i => i.Text = MoveName(g)); return;
+				case "mvfml": Mark(K.MvFromEnd, i => i.Text = MoveName(g)); return;
+				case "mvtof": Mark(K.MvToStart, i => i.Text = MoveName(g)); return;
+				case "mvtol": Mark(K.MvToEnd, i => i.Text = MoveName(g)); return;
+				case "rsidtbl": case "filetbl": case "xmlnstbl": case "object": case "colorschememapping": case "themedata":
 				case "latentstyles": case "datastore": case "pgdsctbl": case "generator": case "mmathPr": case "userprops": case "docvar":
 					return;
 			}
@@ -479,6 +506,7 @@ public static class RtfDocx {
 				switch (item) {
 					case Grp sub when DestOf(sub) == "pn": PnGroup(sub); break;    // (the enclosing group's paragraphs)
 					case Grp sub when DestOf(sub) == "footnote": footnoteMark = trailing.ToString(); Walk(sub); footnoteMark = ""; break;
+					case Grp sub when DestOf(sub) is "oldcprops" or "oldpprops": OldProps(sub); break;    // (this group's formats had them)
 					case Grp sub: Walk(sub); break;
 					case Txt t: Emit(t.S); trailing.Append(t.S); continue;
 					case Uni u: Emit(((char)u.Code).ToString()); trailing.Append((char)u.Code); continue;
@@ -613,6 +641,7 @@ public static class RtfDocx {
 				case "margb": docSect.MB = sect.MB = n ?? 1440; return;
 				case "gutter": docSect.Gutter = sect.Gutter = n ?? 0; return;
 				case "landscape": docSect.Landscape = sect.Landscape = true; return;
+				case "revisions": trackRevisions = true; return;
 			}
 			if (CharWord(c, w, n) || ParaWord(p, w, n) || SectWord(w, n) || TableWord(w, n) || BorderWord(w, n)) return;
 			if (w == "nouicompat" || CompatOptions.Any(o => o.Rtf == w)) docWords.Add(w);
@@ -687,6 +716,17 @@ public static class RtfDocx {
 				case "expndtw": f.Spacing = n ?? 0; return true;
 				case "charscalex": f.Scale = n ?? 100; return true;
 				case "cs": f.Style = n ?? 0; return true;
+				case "revised": f.Inserted = On(n); return true;
+				case "revauth": f.InsAuth = n ?? 0; return true;
+				case "revdttm": f.InsDate = n ?? 0; return true;
+				case "deleted": f.Deleted = On(n); return true;
+				case "revauthdel": f.DelAuth = n ?? 0; return true;
+				case "revdttmdel": f.DelDate = n ?? 0; return true;
+				case "mvf": f.MoveFrom = true; return true;
+				case "mvt": f.MoveTo = true; return true;
+				case "crauth": f.CrAuth = n ?? 0; return true;
+				case "crdate": f.CrDate = n ?? 0; return true;
+				case "mvauth": case "mvdate": case "delrsid": return true;
 				case "lang": case "langfe": case "langnp": case "langfenp": case "noproof": case "kerning": case "loch": case "hich": case "dbch": case "af": case "afs": case "ab": case "ai": case "alang": case "insrsid": case "charrsid": case "rtlch": case "ltrch":
 					return true;
 			}
@@ -696,6 +736,8 @@ public static class RtfDocx {
 		bool ParaWord(ParaFmt f, string w, int? n) {
 			switch (w) {
 				case "s": f.Style = n ?? 0; return true;
+				case "prauth": f.PrAuth = n ?? 0; return true;
+				case "prdate": f.PrDate = n ?? 0; return true;
 				case "ql": f.Align = 'l'; return true;
 				case "qc": f.Align = 'c'; return true;
 				case "qr": f.Align = 'r'; return true;
@@ -1543,6 +1585,97 @@ public static class RtfDocx {
 			ex.CommentsEx.Save();
 		}
 
+		// ---- tracked changes: {\revised ...}/{\deleted ...} runs (\mvf/\mvt moved), \par in them (the paragraph mark),
+		// \crauth + {\*\oldcprops} (a character format change), \prauth + {\*\oldpprops} (a paragraph format change),
+		// \revised/\deleted on a \row (the row)
+
+		string RevAuthor(int index) => index >= 0 && index < revAuthors.Count && revAuthors[index].Length > 0 ? revAuthors[index] : "Unknown";
+
+		static string MoveName(Grp g) => PlainTextStatic(g).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+
+		// (the text of a group's own Txt items: a move marker's name)
+		static string PlainTextStatic(Grp g) => string.Concat(g.Kids.OfType<Txt>().Select(t => t.S));
+
+		// The formatting before a tracked change, given on the group whose formatting it changed: the old character
+		// formats over the current ones (Word gives only what differs), the old paragraph formats in full (\pard first).
+		void OldProps(Grp g) {
+			var savedBorder = border;
+			border = null;
+			if (DestOf(g) == "oldcprops") {
+				var old = c.Clone();
+				foreach (var w in g.Kids.OfType<Cw>()) if (w.Word is not ("crauth" or "crdate" or "*" or "oldcprops")) CharWord(old, w.Word, w.N);
+				old.CrAuth = -1; old.OldC = null;
+				c.OldC = old;
+			} else {
+				var old = new ParaFmt();
+				foreach (var w in g.Kids.OfType<Cw>()) {
+					if (w.Word == "pard") old = new ParaFmt();
+					else if (w.Word is not ("prauth" or "prdate" or "*" or "oldpprops") && !ParaWord(old, w.Word, w.N)) BorderWord(w.Word, w.N);
+				}
+				old.PrAuth = -1; old.OldP = null;
+				p.OldP = old;
+			}
+			border = savedBorder;
+		}
+
+		T Revision<T>(T element, int author, long date) where T : OpenXmlElement {
+			element.SetAttribute(new OpenXmlAttribute("w", "id", W_NS, (nextRevision++).ToString(CultureInfo.InvariantCulture)));
+			element.SetAttribute(new OpenXmlAttribute("w", "author", W_NS, RevAuthor(author)));
+			if (Dttm(date) is { } at) element.SetAttribute(new OpenXmlAttribute("w", "date", W_NS, at.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)));
+			return element;
+		}
+		const string W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+		// A run as its tracked changes have it: in a deletion (its text as deleted text) or move-from, in an insertion
+		// or move-to; an inserted run deleted later sits in both.
+		OpenXmlElement Tracked(W.Run run, CharFmt f) {
+			OpenXmlElement result = run;
+			if (f.Deleted) {
+				// (deleted text is w:delText; text moved away keeps w:t, as Word writes it: delText there made Word refuse the file)
+				if (!f.MoveFrom) {
+					foreach (var t in run.Elements<W.Text>().ToList()) run.ReplaceChild(new W.DeletedText(t.Text) { Space = SpaceProcessingModeValues.Preserve }, t);
+					foreach (var code in run.Elements<W.FieldCode>().ToList()) run.ReplaceChild(new W.DeletedFieldCode(code.Text) { Space = SpaceProcessingModeValues.Preserve }, code);
+				}
+				OpenXmlCompositeElement del = f.MoveFrom ? new W.MoveFromRun() : new W.DeletedRun();
+				del.Append(result);
+				result = Revision(del, f.DelAuth, f.DelDate);
+			}
+			if (f.Inserted) {
+				OpenXmlCompositeElement ins = f.MoveTo && !f.Deleted ? new W.MoveToRun() : new W.InsertedRun();
+				ins.Append(result);
+				result = Revision(ins, f.InsAuth, f.InsDate);
+			}
+			return result;
+		}
+
+		// A paragraph mark's or a row's insertion and deletion (w:ins, w:del: in that order, as the schema has them).
+		IEnumerable<OpenXmlElement> MarkRevisions(CharFmt f, bool row = false) {
+			if (f.Inserted) yield return Revision(!row && f.MoveTo && !f.Deleted ? new W.MoveTo() : (OpenXmlElement)new W.Inserted(), f.InsAuth, f.InsDate);
+			if (f.Deleted) yield return Revision(!row && f.MoveFrom ? new W.MoveFrom() : (OpenXmlElement)new W.Deleted(), f.DelAuth, f.DelDate);
+		}
+
+		// A move's range end or start, the two ends of one name sharing an id.
+		OpenXmlElement MoveRange(Inline item) {
+			bool from = item.Kind is K.MvFromStart or K.MvFromEnd;
+			string key = (from ? "f:" : "t:") + item.Text;
+			if (!moveRanges.TryGetValue(key, out int id)) moveRanges[key] = id = nextRevision++;
+			string sid = id.ToString(CultureInfo.InvariantCulture);
+			switch (item.Kind) {
+				case K.MvFromStart: {
+					var start = new W.MoveFromRangeStart { Id = sid, Name = item.Text, Author = RevAuthor(item.Fmt.DelAuth) };
+					if (Dttm(item.Fmt.DelDate) is { } at) start.Date = at;
+					return start;
+				}
+				case K.MvToStart: {
+					var start = new W.MoveToRangeStart { Id = sid, Name = item.Text, Author = RevAuthor(item.Fmt.InsAuth) };
+					if (Dttm(item.Fmt.InsDate) is { } at) start.Date = at;
+					return start;
+				}
+				case K.MvFromEnd: return new W.MoveFromRangeEnd { Id = sid };
+				default: return new W.MoveToRangeEnd { Id = sid };
+			}
+		}
+
 		static T Separator<T>(long id, bool first) where T : OpenXmlCompositeElement, new() {
 			var note = new T();
 			note.Append(new W.Paragraph(new W.ParagraphProperties(new W.SpacingBetweenLines { After = "0", Line = "240", LineRule = W.LineSpacingRuleValues.Auto }),
@@ -1660,7 +1793,9 @@ public static class RtfDocx {
 		void EndRow(int level) {
 			var st = story;
 			ToLevel(st, level);
-			EndRowOf(st.Levels[level - 1], row.Snapshot());
+			var def = row.Snapshot();
+			if (c.Inserted || c.Deleted) def.Revision = c.Clone();    // (\revised or \deleted on the \row: an inserted or deleted row)
+			EndRowOf(st.Levels[level - 1], def);
 		}
 
 		static void EndRowOf(TableLevel lv, RowDef def) {
@@ -1726,6 +1861,7 @@ public static class RtfDocx {
 				if (def.Keep) trPr.Append(new W.CantSplit());
 				if (def.Height != 0) trPr.Append(new W.TableRowHeight { Val = (uint)Math.Abs(def.Height), HeightType = def.Height > 0 ? W.HeightRuleValues.AtLeast : W.HeightRuleValues.Exact });
 				if (def.Header) trPr.Append(new W.TableHeader());
+				if (def.Revision is { } rowRev) foreach (var mark in MarkRevisions(rowRev, row: true)) trPr.Append(mark);
 				if (trPr.HasChildren) tr.Append(trPr);
 				W.TableCell? previous = null;
 				foreach (var (left, right, cd, blocks) in cells) {
@@ -1802,8 +1938,16 @@ public static class RtfDocx {
 			var clear = numbering is { } nb && abstractOfNum.TryGetValue(nb.Id, out int ab) && levelTabs.TryGetValue((ab, nb.Level), out var lt) ? lt : null;
 			ParaDiff(pPr, f, basisP, numbering, forceIndent: numbering != null, clearTabs: clear);
 			var markProps = RunDiff(mark, basisC);
+			markProps.InsertRange(0, MarkRevisions(mark));    // (an inserted or deleted paragraph mark)
 			if (markProps.Count > 0) pPr.Append(new W.ParagraphMarkRunProperties(markProps));
 			if (sectPr != null) pPr.Append(sectPr);
+			if (f.PrAuth >= 0 && f.OldP is { } oldP) {
+				// (a tracked paragraph-format change: the formats before it, as this paragraph's own would be written)
+				var oldPPr = new W.ParagraphPropertiesExtended();
+				if (oldP.Style != f.Style && ParaStyleOf(oldP.Style) is { Number: not 0 } oldStyle) oldPPr.Append(new W.ParagraphStyleId { Val = oldStyle.Id });
+				ParaDiff(oldPPr, oldP, ParaStyleOf(oldP.Style)?.P ?? basisP, null, forceIndent: false);
+				pPr.Append(Revision(new W.ParagraphPropertiesChange(oldPPr), f.PrAuth, f.PrDate));
+			}
 			var para = new W.Paragraph();
 			if (pPr.HasChildren) para.Append(pPr);
 			OpenXmlCompositeElement container = para;
@@ -1822,18 +1966,18 @@ public static class RtfDocx {
 								_ => new W.SoftHyphen(),
 							});
 						}
-						container.Append(run);
+						container.Append(Tracked(run, item.Fmt));
 						break;
 					}
 					case K.FldBegin: {
 						var begin = new W.FieldChar { FieldCharType = W.FieldCharValues.Begin };
 						if (item.Lock) begin.FieldLock = true;
-						container.Append(NewRun(item.Fmt, basisC, begin));
-						container.Append(NewRun(item.Fmt, basisC, new W.FieldCode(item.Text) { Space = SpaceProcessingModeValues.Preserve }));
+						container.Append(Tracked(NewRun(item.Fmt, basisC, begin), item.Fmt));
+						container.Append(Tracked(NewRun(item.Fmt, basisC, new W.FieldCode(item.Text) { Space = SpaceProcessingModeValues.Preserve }), item.Fmt));
 						break;
 					}
-					case K.FldSep: container.Append(NewRun(item.Fmt, basisC, new W.FieldChar { FieldCharType = W.FieldCharValues.Separate })); break;
-					case K.FldEnd: container.Append(NewRun(item.Fmt, basisC, new W.FieldChar { FieldCharType = W.FieldCharValues.End })); break;
+					case K.FldSep: container.Append(Tracked(NewRun(item.Fmt, basisC, new W.FieldChar { FieldCharType = W.FieldCharValues.Separate }), item.Fmt)); break;
+					case K.FldEnd: container.Append(Tracked(NewRun(item.Fmt, basisC, new W.FieldChar { FieldCharType = W.FieldCharValues.End }), item.Fmt)); break;
 					case K.BmStart: container.Append(new W.BookmarkStart { Id = item.Id.ToString(CultureInfo.InvariantCulture), Name = item.Text }); break;
 					case K.BmEnd: container.Append(new W.BookmarkEnd { Id = item.Id.ToString(CultureInfo.InvariantCulture) }); break;
 					case K.HlStart: {
@@ -1851,11 +1995,11 @@ public static class RtfDocx {
 					case K.NoteRef:
 						if (item.Note is { Id: > 0 } n) {
 							OpenXmlElement reference = n.End ? new W.EndnoteReference { Id = n.Id } : new W.FootnoteReference { Id = n.Id };
-							if (item.CustomMark == null) container.Append(NewRun(item.Fmt, basisC, reference));
+							if (item.CustomMark == null) container.Append(Tracked(NewRun(item.Fmt, basisC, reference), item.Fmt));
 							else {
 								// (a note's own mark: the reference says the mark follows it, in the same run)
 								if (reference is W.FootnoteReference fr) fr.CustomMarkFollows = true; else ((W.EndnoteReference)reference).CustomMarkFollows = true;
-								container.Append(NewRun(item.Fmt, basisC, reference, new W.Text(item.CustomMark) { Space = SpaceProcessingModeValues.Preserve }));
+								container.Append(Tracked(NewRun(item.Fmt, basisC, reference, new W.Text(item.CustomMark) { Space = SpaceProcessingModeValues.Preserve }), item.Fmt));
 							}
 						}
 						break;
@@ -1868,16 +2012,19 @@ public static class RtfDocx {
 						if (item.Comment is { } ce) container.Append(new W.CommentRangeEnd { Id = ce.Id.ToString(CultureInfo.InvariantCulture) });
 						break;
 					case K.CmRef:
-						if (item.Comment is { } cr) container.Append(NewRun(item.Fmt, basisC, new W.CommentReference { Id = cr.Id.ToString(CultureInfo.InvariantCulture) }));
+						if (item.Comment is { } cr) container.Append(Tracked(NewRun(item.Fmt, basisC, new W.CommentReference { Id = cr.Id.ToString(CultureInfo.InvariantCulture) }), item.Fmt));
 						break;
 					case K.CmMark:
-						container.Append(NewRun(item.Fmt, basisC, new W.AnnotationReferenceMark()));
+						container.Append(Tracked(NewRun(item.Fmt, basisC, new W.AnnotationReferenceMark()), item.Fmt));
+						break;
+					case K.MvFromStart: case K.MvFromEnd: case K.MvToStart: case K.MvToEnd:
+						container.Append(MoveRange(item));
 						break;
 					case K.NoteMark:
-						container.Append(NewRun(item.Fmt, basisC, st.Part is EndnotesPart ? new W.EndnoteReferenceMark() : new W.FootnoteReferenceMark()));
+						container.Append(Tracked(NewRun(item.Fmt, basisC, st.Part is EndnotesPart ? new W.EndnoteReferenceMark() : new W.FootnoteReferenceMark()), item.Fmt));
 						break;
 					case K.Pic:
-						if (item.Pic is { } pic && Drawing(st.Part, pic) is { } drawing) container.Append(NewRun(item.Fmt, basisC, drawing));
+						if (item.Pic is { } pic && Drawing(st.Part, pic) is { } drawing) container.Append(Tracked(NewRun(item.Fmt, basisC, drawing), item.Fmt));
 						break;
 					case K.Shape:
 						if (item.Shape is { } shape && ShapeRun(st.Part, shape) is { } shapeRun) container.Append(shapeRun);
@@ -1893,6 +2040,13 @@ public static class RtfDocx {
 			var charStyle = CharStyleOf(f.Style);
 			var props = RunDiff(f, charStyle != null ? CharStyleFmt(basis, charStyle) : basis);
 			if (charStyle != null) props.Insert(0, new W.RunStyle { Val = charStyle.Id });
+			if (f.CrAuth >= 0 && f.OldC is { } old) {
+				// (a tracked format change: the run's formats before it, last in its properties)
+				var oldStyle = CharStyleOf(old.Style);
+				var oldProps = RunDiff(old, oldStyle != null ? CharStyleFmt(basis, oldStyle) : basis);
+				if (oldStyle != null) oldProps.Insert(0, new W.RunStyle { Val = oldStyle.Id });
+				props.Add(Revision(new W.RunPropertiesChange(new W.PreviousRunProperties(oldProps)), f.CrAuth, f.CrDate));
+			}
 			if (props.Count > 0) run.Append(new W.RunProperties(props));
 			foreach (var e in content) run.Append(e);
 			return run;
@@ -2283,6 +2437,7 @@ public static class RtfDocx {
 			var part = main.AddNewPart<DocumentSettingsPart>();
 			var settings = new W.Settings();
 			settings.Append(new W.Zoom { Percent = "100" });
+			if (trackRevisions) settings.Append(new W.TrackRevisions());
 			settings.Append(new W.DefaultTabStop { Val = (short)Math.Clamp(defTab, 1, short.MaxValue) });
 			if (facing) settings.Append(new W.EvenAndOddHeaders());
 			settings.Append(new W.CharacterSpacingControl { Val = W.CharacterSpacingValues.DoNotCompress });
