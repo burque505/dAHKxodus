@@ -23,6 +23,7 @@ using W = DocumentFormat.OpenXml.Wordprocessing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using A = DocumentFormat.OpenXml.Drawing;
 using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
+using W15 = DocumentFormat.OpenXml.Office2013.Word;
 
 public static class RtfDocx {
 	/// Writes rtf as a .docx at output; returns output.
@@ -280,6 +281,13 @@ public static class RtfDocx {
 
 	sealed class Note { public long Id; public bool End; }
 
+	// A comment ({\*\annotation}): its id in the .docx, who wrote it and when, and the comment it answers.
+	sealed class Comment {
+		public int Id; public bool Written; public string Author = "", Initials = ""; public DateTime? Date;
+		public int Index = -1, Parent = -1;    // (its place among the comments, and its parent's: \atnparent counts back)
+		public string? ParaId;    // (its last paragraph's w14:paraId, for the reply threads in commentsExtended)
+	}
+
 	sealed class PicData { public byte[] Data = Array.Empty<byte>(); public string Type = "png"; public long Cx, Cy; public string Alt = ""; }
 
 	// A floating shape ({\shp}): where it is (twips, from what), how text wraps, and what it is: a picture, a text box, a
@@ -296,11 +304,13 @@ public static class RtfDocx {
 	}
 
 	// ---- the paragraph being written: its pieces in order
-	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic, Shape }
+	enum K { Run, FldBegin, FldSep, FldEnd, BmStart, BmEnd, HlStart, HlEnd, NoteRef, NoteMark, Pic, Shape, CmStart, CmEnd, CmRef, CmMark }
 	sealed class Inline {
 		public K Kind; public CharFmt Fmt = null!; public string Key = "";
 		public readonly List<(char Type, string Text)> Pieces = new();    // t text, T tab, b line break, p page break, c column break, h no-break hyphen, s soft hyphen
 		public string Text = ""; public bool Lock; public int Id; public Note? Note; public PicData? Pic; public ShapeData? Shape; public string? Url, Anchor;
+		public Comment? Comment;    // (a comment's range start or end, or its reference)
+		public string? CustomMark;    // (a note's own mark, written in place of its number)
 	}
 
 	sealed class Story {
@@ -352,6 +362,14 @@ public static class RtfDocx {
 		EndnotesPart? endnotes;
 		long nextFootnote = 1, nextEndnote = 1;
 		Note? pendingNote;
+		// comments: by the RTF's id for each (\atrfstart, \atrfend, \atnref), in the order written; the author and
+		// initials the next one has ({\*\atnauthor}, {\*\atnid}); the reference \chatn made, waiting for its annotation
+		WordprocessingCommentsPart? comments;
+		readonly Dictionary<string, Comment> commentsByRef = new(StringComparer.Ordinal);
+		readonly List<Comment> commentList = new();
+		string pendingAuthor = "", pendingInitials = "";
+		Inline? pendingCommentRef;
+		int nextComment, nextParaId = 0x10000001;
 		readonly Dictionary<string, int> openBookmarks = new();
 		int nextBookmark = 1;
 		uint nextPicture = 1;
@@ -381,6 +399,7 @@ public static class RtfDocx {
 			WriteSettings();
 			if (footnotes != null) { DeclareDrawingNamespaces(footnotes.Footnotes!); footnotes.Footnotes!.Save(); }
 			if (endnotes != null) { DeclareDrawingNamespaces(endnotes.Endnotes!); endnotes.Endnotes!.Save(); }
+			WriteComments();
 			DeclareDrawingNamespaces(main.Document);
 			main.Document.Save();
 		}
@@ -422,6 +441,11 @@ public static class RtfDocx {
 				case "shppict": WalkKids(g); return;
 				case "shp": Shape(g); return;
 				case "footnote": Footnote(g); return;
+				case "annotation": Annotation(g); return;
+				case "atrfstart": Mark(K.CmStart, i => i.Comment = CommentFor(PlainText(g).Trim())); return;
+				case "atrfend": Mark(K.CmEnd, i => i.Comment = CommentFor(PlainText(g).Trim())); return;
+				case "atnid": pendingInitials = PlainText(g).Trim(); return;
+				case "atnauthor": pendingAuthor = PlainText(g).Trim(); return;
 				case "header": case "headerl": case "headerr": case "headerf":
 				case "footer": case "footerl": case "footerr": case "footerf":
 					HeaderFooter(g, dest); return;
@@ -447,20 +471,24 @@ public static class RtfDocx {
 
 		void WalkKids(Grp g) {
 			var bytes = new List<byte>();
-			void FlushBytes() { if (bytes.Count > 0) { Emit(Decode(bytes.ToArray(), c.Font)); bytes.Clear(); } }
+			var trailing = new StringBuilder();    // (the text just before a {\footnote}: its own mark when it has no \chftn)
+			void FlushBytes() { if (bytes.Count > 0) { string s = Decode(bytes.ToArray(), c.Font); Emit(s); trailing.Append(s); bytes.Clear(); } }
 			foreach (var item in g.Kids) {
 				if (item is Hex h) { bytes.Add(h.B); continue; }
 				FlushBytes();
 				switch (item) {
 					case Grp sub when DestOf(sub) == "pn": PnGroup(sub); break;    // (the enclosing group's paragraphs)
+					case Grp sub when DestOf(sub) == "footnote": footnoteMark = trailing.ToString(); Walk(sub); footnoteMark = ""; break;
 					case Grp sub: Walk(sub); break;
-					case Txt t: Emit(t.S); break;
-					case Uni u: Emit(((char)u.Code).ToString()); break;
+					case Txt t: Emit(t.S); trailing.Append(t.S); continue;
+					case Uni u: Emit(((char)u.Code).ToString()); trailing.Append((char)u.Code); continue;
 					case Cw w: Control(w.Word, w.N); break;
 				}
+				trailing.Clear();
 			}
 			FlushBytes();
 		}
+		string footnoteMark = "";
 
 		// ---- text
 
@@ -563,6 +591,11 @@ public static class RtfDocx {
 				case "chftn":
 					if (story.Part is FootnotesPart or EndnotesPart) Mark(K.NoteMark, i => i.Note = new Note { End = story.Part is EndnotesPart });
 					else { var note = new Note(); pendingNote = note; Mark(K.NoteRef, i => i.Note = note); }
+					return;
+				case "chatn":
+					// (in a comment: the mark its text starts with; in the text: the comment's place, its annotation next)
+					if (story.Part is WordprocessingCommentsPart) Mark(K.CmMark);
+					else { Mark(K.CmRef); pendingCommentRef = story.Line[^1]; }
 					return;
 				case "chpgn":
 					Mark(K.FldBegin, i => i.Text = " PAGE "); Mark(K.FldSep); Piece('t', "1"); Mark(K.FldEnd);
@@ -987,7 +1020,13 @@ public static class RtfDocx {
 		}
 
 		static string StyleIdOf(string name) {
-			if (string.Equals(name, "Normal Table", StringComparison.OrdinalIgnoreCase)) return "TableNormal";    // (Word's id)
+			// (Word's ids for built-in styles whose names don't give them)
+			switch (name.ToLowerInvariant()) {
+				case "normal table": return "TableNormal";
+				case "annotation text": return "CommentText";
+				case "annotation reference": return "CommentReference";
+				case "annotation subject": return "CommentSubject";
+			}
 			var m = Regex.Match(name, @"^toc (\d)$", RegexOptions.IgnoreCase);
 			if (m.Success) return "TOC" + m.Groups[1].Value;
 			var sb = new StringBuilder();
@@ -1309,7 +1348,7 @@ public static class RtfDocx {
 			Mark(K.FldEnd);
 		}
 
-		static bool Breaks(Grp g) => g.Kids.Any(k => k is Cw { Word: "par" or "sect" or "cell" or "row" or "nestcell" or "nestrow" } || k is Grp sub && DestOf(sub) is not ("footnote" or "pntext" or "listtext") && Breaks(sub));
+		static bool Breaks(Grp g) => g.Kids.Any(k => k is Cw { Word: "par" or "sect" or "cell" or "row" or "nestcell" or "nestrow" } || k is Grp sub && DestOf(sub) is not ("footnote" or "annotation" or "pntext" or "listtext") && Breaks(sub));
 
 		void BookmarkStart(string name) {
 			if (name.Length == 0 || openBookmarks.ContainsKey(name)) return;
@@ -1387,7 +1426,18 @@ public static class RtfDocx {
 			bool end = g.Kids.OfType<Cw>().Any(k => k.Word == "ftnalt");
 			var note = pendingNote;
 			pendingNote = null;
-			if (note == null) { note = new Note(); Mark(K.NoteRef, i => i.Note = note); }
+			if (note == null) {
+				// (no \chftn: the note has its own mark, the text just before it, which the reference then carries)
+				note = new Note();
+				string mark = footnoteMark;
+				if (mark.Length > 0 && story.Line.Count > 0 && story.Line[^1] is { Kind: K.Run } last && last.Pieces.Count > 0
+					&& last.Pieces[^1] is ('t', var text) && text.EndsWith(mark, StringComparison.Ordinal)) {
+					if (text.Length == mark.Length) last.Pieces.RemoveAt(last.Pieces.Count - 1); else last.Pieces[^1] = ('t', text[..^mark.Length]);
+					if (last.Pieces.Count == 0) story.Line.RemoveAt(story.Line.Count - 1);
+					var fmt = last.Fmt;
+					story.Line.Add(new Inline { Kind = K.NoteRef, Fmt = fmt, Key = fmt.Key, Note = note, CustomMark = mark });
+				} else Mark(K.NoteRef, i => i.Note = note);
+			}
 			note.End = end;
 			OpenXmlPart part;
 			if (end) {
@@ -1407,6 +1457,90 @@ public static class RtfDocx {
 			if (end) endnotes!.Endnotes!.Append(new W.Endnote(blocks) { Id = note.Id });
 			else footnotes!.Footnotes!.Append(new W.Footnote(blocks) { Id = note.Id });
 			(story, lastPn) = saved;
+		}
+
+		// ---- comments: {\*\atrfstart id} ... {\*\atrfend id}{\*\atnid initials}{\*\atnauthor name}\chatn
+		// {\*\annotation{\*\atnref id}{\*\atndate dttm}{\*\atnparent -n} the comment's paragraphs}
+
+		Comment CommentFor(string rtfId) {
+			if (rtfId.Length > 0 && commentsByRef.TryGetValue(rtfId, out var known)) return known;
+			var comment = new Comment { Id = nextComment++ };
+			if (rtfId.Length > 0) commentsByRef[rtfId] = comment;
+			return comment;
+		}
+
+		void Annotation(Grp g) {
+			string Sub(string dest) => g.Kids.OfType<Grp>().FirstOrDefault(x => DestOf(x) == dest) is { } s ? PlainText(s).Trim() : "";
+			var comment = CommentFor(Sub("atnref"));
+			comment.Author = pendingAuthor.Length > 0 ? pendingAuthor : pendingInitials;
+			comment.Initials = pendingInitials;
+			comment.Date = long.TryParse(Sub("atndate"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long dttm) ? Dttm(dttm) : null;
+			comment.Index = commentList.Count;
+			if (int.TryParse(Sub("atnparent"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int back) && back < 0 && comment.Index + back >= 0)
+				comment.Parent = comment.Index + back;
+			comment.Written = true;
+			commentList.Add(comment);
+			pendingAuthor = pendingInitials = "";
+			// its place in the text: the \chatn just before, or here
+			if (pendingCommentRef != null) { pendingCommentRef.Comment = comment; pendingCommentRef = null; }
+			else Mark(K.CmRef, i => i.Comment = comment);
+			if (comments == null) { comments = main.AddNewPart<WordprocessingCommentsPart>(); comments.Comments = new W.Comments(); }
+			var saved = (story, lastPn);
+			story = new Story { Part = comments };
+			WalkInside(g);
+			FinishStory(story);
+			var blocks = story.Blocks.Count > 0 ? story.Blocks : new List<OpenXmlElement> { new W.Paragraph() };
+			// (each paragraph a w14:paraId: the last one's names the comment in commentsExtended)
+			foreach (var para in blocks.SelectMany(b => b is W.Paragraph p ? new[] { p } : b.Descendants<W.Paragraph>()))
+				comment.ParaId = para.ParagraphId = (nextParaId++).ToString("X8", CultureInfo.InvariantCulture);
+			var element = new W.Comment(blocks) { Id = comment.Id.ToString(CultureInfo.InvariantCulture), Author = comment.Author };
+			if (comment.Initials.Length > 0) element.Initials = comment.Initials;
+			if (comment.Date is { } date) element.Date = date;
+			comments.Comments!.Append(element);
+			(story, lastPn) = saved;
+		}
+
+		// Word's packed date and time (DTTM): minutes, hours, day, month, years since 1900
+		static DateTime? Dttm(long n) {
+			if (n <= 0) return null;
+			int min = (int)(n & 0x3F), hour = (int)((n >> 6) & 0x1F), day = (int)((n >> 11) & 0x1F), month = (int)((n >> 16) & 0xF), year = 1900 + (int)((n >> 20) & 0x1FF);
+			try { return new DateTime(year, month, day, hour, min, 0, DateTimeKind.Utc); }    // (written with a Z, as Word does, though local)
+			catch (ArgumentOutOfRangeException) { return null; }
+		}
+
+		// The comments part, and the replies' threads (commentsExtended); the marks of comments that never came out.
+		void WriteComments() {
+			var written = new HashSet<string>(commentList.Select(x => x.Id.ToString(CultureInfo.InvariantCulture)));
+			var roots = new List<OpenXmlPartRootElement?> { main.Document, footnotes?.Footnotes, endnotes?.Endnotes };
+			roots.AddRange(main.HeaderParts.Select(h => (OpenXmlPartRootElement?)h.Header));
+			roots.AddRange(main.FooterParts.Select(f => (OpenXmlPartRootElement?)f.Footer));
+			foreach (var root in roots.OfType<OpenXmlPartRootElement>()) {
+				var orphans = root.Descendants<W.CommentRangeStart>().Where(x => !written.Contains(x.Id?.Value ?? "")).Cast<OpenXmlElement>()
+					.Concat(root.Descendants<W.CommentRangeEnd>().Where(x => !written.Contains(x.Id?.Value ?? "")))
+					.Concat(root.Descendants<W.CommentReference>().Where(x => !written.Contains(x.Id?.Value ?? "")).Select(x => x.Parent!))
+					.ToList();
+				foreach (var orphan in orphans) orphan.Remove();
+				if (orphans.Count > 0 && root is not W.Document) root.Save();
+			}
+			if (comments == null) return;
+			const string W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+			comments.Comments!.AddNamespaceDeclaration("w14", W14);
+			comments.Comments.AddNamespaceDeclaration("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006");
+			comments.Comments.MCAttributes = new MarkupCompatibilityAttributes { Ignorable = "w14" };
+			DeclareDrawingNamespaces(comments.Comments);
+			comments.Comments.Save();
+			// (a reply's thread: Word's commentsExtended, each comment by its last paragraph, a reply naming its parent's)
+			if (!commentList.Any(x => x.Parent >= 0)) return;
+			var ex = main.AddNewPart<WordprocessingCommentsExPart>();
+			var list = new W15.CommentsEx();
+			foreach (var x in commentList) {
+				if (x.ParaId == null) continue;
+				var entry = new W15.CommentEx { ParaId = x.ParaId, Done = false };
+				if (x.Parent >= 0 && commentList[x.Parent].ParaId is { } parent) entry.ParaIdParent = parent;
+				list.Append(entry);
+			}
+			ex.CommentsEx = list;
+			ex.CommentsEx.Save();
 		}
 
 		static T Separator<T>(long id, bool first) where T : OpenXmlCompositeElement, new() {
@@ -1715,8 +1849,29 @@ public static class RtfDocx {
 					}
 					case K.HlEnd: container = para; break;
 					case K.NoteRef:
-						if (item.Note is { Id: > 0 } n)
-							container.Append(NewRun(item.Fmt, basisC, n.End ? new W.EndnoteReference { Id = n.Id } : new W.FootnoteReference { Id = n.Id }));
+						if (item.Note is { Id: > 0 } n) {
+							OpenXmlElement reference = n.End ? new W.EndnoteReference { Id = n.Id } : new W.FootnoteReference { Id = n.Id };
+							if (item.CustomMark == null) container.Append(NewRun(item.Fmt, basisC, reference));
+							else {
+								// (a note's own mark: the reference says the mark follows it, in the same run)
+								if (reference is W.FootnoteReference fr) fr.CustomMarkFollows = true; else ((W.EndnoteReference)reference).CustomMarkFollows = true;
+								container.Append(NewRun(item.Fmt, basisC, reference, new W.Text(item.CustomMark) { Space = SpaceProcessingModeValues.Preserve }));
+							}
+						}
+						break;
+					// (a range can start paragraphs before its comment's text comes: the marks of a comment that never
+					// came are taken out in WriteComments)
+					case K.CmStart:
+						if (item.Comment is { } cs) container.Append(new W.CommentRangeStart { Id = cs.Id.ToString(CultureInfo.InvariantCulture) });
+						break;
+					case K.CmEnd:
+						if (item.Comment is { } ce) container.Append(new W.CommentRangeEnd { Id = ce.Id.ToString(CultureInfo.InvariantCulture) });
+						break;
+					case K.CmRef:
+						if (item.Comment is { } cr) container.Append(NewRun(item.Fmt, basisC, new W.CommentReference { Id = cr.Id.ToString(CultureInfo.InvariantCulture) }));
+						break;
+					case K.CmMark:
+						container.Append(NewRun(item.Fmt, basisC, new W.AnnotationReferenceMark()));
 						break;
 					case K.NoteMark:
 						container.Append(NewRun(item.Fmt, basisC, st.Part is EndnotesPart ? new W.EndnoteReferenceMark() : new W.FootnoteReferenceMark()));
@@ -1748,7 +1903,8 @@ public static class RtfDocx {
 			var type = pic.Type switch { "jpeg" => ImagePartType.Jpeg, "emf" => ImagePartType.Emf, "wmf" => ImagePartType.Wmf, _ => ImagePartType.Png };
 			ImagePart image = part switch {
 				MainDocumentPart m => m.AddImagePart(type), HeaderPart h => h.AddImagePart(type), FooterPart f => f.AddImagePart(type),
-				FootnotesPart fn => fn.AddImagePart(type), EndnotesPart en => en.AddImagePart(type), _ => throw new InvalidOperationException() };
+				FootnotesPart fn => fn.AddImagePart(type), EndnotesPart en => en.AddImagePart(type), WordprocessingCommentsPart cm => cm.AddImagePart(type),
+				_ => throw new InvalidOperationException() };
 			using (var stream = new MemoryStream(pic.Data)) image.FeedData(stream);
 			return part.GetIdOfPart(image);
 		}
