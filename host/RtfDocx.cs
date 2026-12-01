@@ -5,8 +5,9 @@
 //
 // What it follows: RTF's own rules. Character and paragraph properties belong to the group they are set in; \pard and
 // \plain reset them; a paragraph's properties are the ones in force at its \par. Each style of the style sheet becomes a
-// Word style holding the properties its RTF entry gives; a paragraph and its runs then get only the properties that
-// differ from their style (as Word writes them). Lists: the list table's lists (\ls) as Word numbering; RichEdit's own
+// Word style holding the properties its RTF entry gives, with Word's links and flags: paragraph styles (\s), character
+// styles (\cs) and table styles (\ts, without their conditional formats); a paragraph and its runs then get only the
+// properties that differ from their style and character style (as Word writes them), a table its table style. Lists: the list table's lists (\ls) as Word numbering; RichEdit's own
 // (\pn) lists as numbering too, a new instance wherever the number the editor showed ({\pntext}) doesn't follow on.
 // Tables: rows by \trowd/\cellx, a grid made of all the rows' cell edges, merged cells, borders, shading. Fields stay
 // fields (TOC, PAGEREF, PAGE ...); a HYPERLINK inside one paragraph becomes a Word hyperlink. Footnotes and endnotes,
@@ -149,8 +150,36 @@ public static class RtfDocx {
 		public int Font = -1, Size = 24, Color, Highlight, Back = -1, Vert, Spacing, Scale = 100, Position;
 		public bool B, I, Strike, DStrike, Caps, SCaps, Hidden, Outline, Shadow, Emboss, Imprint;
 		public string Ul = "";
+		public int Style;    // (the character style, \cs: 0 none)
 		public CharFmt Clone() => (CharFmt)MemberwiseClone();
-		public string Key => $"{Font}|{Size}|{Color}|{Highlight}|{Back}|{Vert}|{Spacing}|{Scale}|{Position}|{B}{I}{Strike}{DStrike}{Caps}{SCaps}{Hidden}{Outline}{Shadow}{Emboss}{Imprint}|{Ul}";
+		public string Key => $"{Font}|{Size}|{Color}|{Highlight}|{Back}|{Vert}|{Spacing}|{Scale}|{Position}|{B}{I}{Strike}{DStrike}{Caps}{SCaps}{Hidden}{Outline}{Shadow}{Emboss}{Imprint}|{Ul}|{Style}";
+		// This (a paragraph style's) formatting with table's wherever this one has reference's: a cell's paragraph style
+		// over its table style.
+		public CharFmt Under(CharFmt table, CharFmt reference) {
+			var t = Clone();
+			if (Font == reference.Font) t.Font = table.Font;
+			if (Size == reference.Size) t.Size = table.Size;
+			if (Color == reference.Color) t.Color = table.Color;
+			if (Highlight == reference.Highlight) t.Highlight = table.Highlight;
+			if (Back == reference.Back) t.Back = table.Back;
+			if (Vert == reference.Vert) t.Vert = table.Vert;
+			if (Spacing == reference.Spacing) t.Spacing = table.Spacing;
+			if (Scale == reference.Scale) t.Scale = table.Scale;
+			if (Position == reference.Position) t.Position = table.Position;
+			if (B == reference.B) t.B = table.B;
+			if (I == reference.I) t.I = table.I;
+			if (Strike == reference.Strike) t.Strike = table.Strike;
+			if (DStrike == reference.DStrike) t.DStrike = table.DStrike;
+			if (Caps == reference.Caps) t.Caps = table.Caps;
+			if (SCaps == reference.SCaps) t.SCaps = table.SCaps;
+			if (Hidden == reference.Hidden) t.Hidden = table.Hidden;
+			if (Outline == reference.Outline) t.Outline = table.Outline;
+			if (Shadow == reference.Shadow) t.Shadow = table.Shadow;
+			if (Emboss == reference.Emboss) t.Emboss = table.Emboss;
+			if (Imprint == reference.Imprint) t.Imprint = table.Imprint;
+			if (Ul == reference.Ul) t.Ul = table.Ul;
+			return t;
+		}
 	}
 
 	sealed class TabStop { public int Pos; public char Kind = 'l'; public char Leader = 'n'; public string Key => $"{Pos}{Kind}{Leader}"; }
@@ -182,6 +211,23 @@ public static class RtfDocx {
 			p.Borders = (Border?[])Borders.Clone();
 			return p;
 		}
+		// This (a paragraph style's) formatting with table's wherever this one has reference's: a cell's paragraph style
+		// over its table style (the properties a table style sets).
+		public ParaFmt Under(ParaFmt table, ParaFmt reference) {
+			var t = Clone();
+			if (Align == reference.Align) t.Align = table.Align;
+			if (Left == reference.Left) t.Left = table.Left;
+			if (Right == reference.Right) t.Right = table.Right;
+			if (First == reference.First) t.First = table.First;
+			if (Before == reference.Before) t.Before = table.Before;
+			if (After == reference.After) t.After = table.After;
+			if (Sl == reference.Sl && SlMult == reference.SlMult) { t.Sl = table.Sl; t.SlMult = table.SlMult; }
+			if (Keep == reference.Keep) t.Keep = table.Keep;
+			if (KeepNext == reference.KeepNext) t.KeepNext = table.KeepNext;
+			if (Widow == reference.Widow) t.Widow = table.Widow;
+			if (Contextual == reference.Contextual) t.Contextual = table.Contextual;
+			return t;
+		}
 	}
 
 	sealed class CellDef {
@@ -194,6 +240,7 @@ public static class RtfDocx {
 
 	sealed class RowDef {
 		public int Gap, Left, Height;
+		public int Style;    // (the table style, \ts: 0 none)
 		public int? PadL, PadR;
 		public char Align = 'l';
 		public bool Header, Keep;
@@ -212,8 +259,21 @@ public static class RtfDocx {
 	}
 
 	sealed class StyleDef {
-		public int Number; public string Name = ""; public string Id = ""; public int BasedOn = -1, Next = -1;
+		public int Number; public string Name = ""; public string Id = ""; public int BasedOn = -1, Next = -1, Link = -1;
+		public char Kind = 'p';    // p paragraph (\s), c character (\cs), t table (\ts)
 		public ParaFmt P = new(); public CharFmt C = new();
+		// Word's style flags (\sqformat, \spriority, \ssemihidden, \sunhideused, \shidden, \sautoupd, \slocked)
+		public bool QFormat, SemiHidden, UnhideWhenUsed, Hidden, AutoUpdate, Locked;
+		public int Priority;
+		// a character style: its own character words, laid over the text's formatting where it is used
+		public readonly List<(string Word, int? N)> Words = new();
+		// a table style: the table's borders (top, left, bottom, right, inside horizontal, inside vertical), cell
+		// margins, cell shading and vertical alignment
+		public Border?[] TableBorders = new Border?[6];
+		public int? PadL, PadR, PadT, PadB;
+		public int CellCb = -1, CellCf = -1, CellPct;
+		public char CellVAlign = 't';
+		public bool HasCellLook => CellCb >= 0 || CellCf >= 0;
 	}
 
 	sealed class FontInfo { public string Name = ""; public int Charset = 0; public int CodePage = 1252; }
@@ -274,6 +334,7 @@ public static class RtfDocx {
 		readonly List<FontInfo?> fonts = new();
 		readonly List<string?> colors = new();
 		readonly Dictionary<int, StyleDef> styles = new();
+		bool styleFlags;    // (the style sheet marks its primary styles, \sqformat, as Word's does; without, every paragraph style is one)
 		int defaultFont, ansiCodePage = 1252, defTab = 720;
 		bool facing;
 		// lists
@@ -592,7 +653,8 @@ public static class RtfDocx {
 				case "expnd": f.Spacing = (n ?? 0) * 5; return true;
 				case "expndtw": f.Spacing = n ?? 0; return true;
 				case "charscalex": f.Scale = n ?? 100; return true;
-				case "lang": case "langfe": case "langnp": case "langfenp": case "noproof": case "cs": case "kerning": case "loch": case "hich": case "dbch": case "af": case "afs": case "ab": case "ai": case "alang": case "insrsid": case "charrsid": case "rtlch": case "ltrch":
+				case "cs": f.Style = n ?? 0; return true;
+				case "lang": case "langfe": case "langnp": case "langfenp": case "noproof": case "kerning": case "loch": case "hich": case "dbch": case "af": case "afs": case "ab": case "ai": case "alang": case "insrsid": case "charrsid": case "rtlch": case "ltrch":
 					return true;
 			}
 			return false;
@@ -745,6 +807,7 @@ public static class RtfDocx {
 				case "trkeep": row.Keep = true; return true;
 				case "trpaddl": row.PadL = n; return true;
 				case "trpaddr": row.PadR = n; return true;
+				case "ts": row.Style = n ?? 0; return true;
 				case "clbrdrt": border = cell.Borders[0] = new Border(); return true;
 				case "clbrdrl": border = cell.Borders[1] = new Border(); return true;
 				case "clbrdrb": border = cell.Borders[2] = new Border(); return true;
@@ -840,24 +903,50 @@ public static class RtfDocx {
 
 		string? ColorHex(int index) => index > 0 && index < colors.Count ? colors[index] : null;
 
+		// The style sheet: paragraph (\s), character ({\*\cs}) and table ({\*\ts}) styles, each with its properties and
+		// Word's flags. (Section styles, \ds, are not written. A table style's conditional formats, \tsc..., are left out:
+		// the RTF gives each cell its formatting anyway.)
 		void StyleSheet(Grp g) {
 			foreach (var entry in g.Kids.OfType<Grp>()) {
-				if (Starred(entry) || entry.Kids.OfType<Cw>().Any(k => k.Word is "ts" or "ds")) continue;    // (character, table and section styles: not written)
-				var def = new StyleDef();
+				var words = entry.Kids.OfType<Cw>().ToList();
+				if (words.Any(k => k.Word == "ds")) continue;
+				var def = new StyleDef { Kind = words.Any(k => k.Word == "cs") ? 'c' : words.Any(k => k.Word == "ts") ? 't' : 'p' };
+				if (Starred(entry) && def.Kind == 'p') continue;    // (an unknown starred entry)
 				var savedBorder = border;
+				border = null;
+				bool conditional = false;
 				var name = new StringBuilder();
 				foreach (var item in entry.Kids) {
 					switch (item) {
-						case Cw { Word: "s" } s: def.Number = s.N ?? 0; break;
+						case Cw { Word: "s" or "cs" or "ts" } s: def.Number = s.N ?? 0; break;
 						case Cw { Word: "sbasedon" } x: def.BasedOn = x.N ?? -1; break;
 						case Cw { Word: "snext" } x: def.Next = x.N ?? -1; break;
-						case Cw x: if (!CharWord(def.C, x.Word, x.N)) ParaWord(def.P, x.Word, x.N); break;
+						case Cw { Word: "slink" } x: def.Link = x.N ?? -1; break;
+						case Cw { Word: "sqformat" }: def.QFormat = styleFlags = true; break;
+						case Cw { Word: "spriority" } x: def.Priority = x.N ?? 0; break;
+						case Cw { Word: "ssemihidden" } x: def.SemiHidden = On(x.N); break;
+						case Cw { Word: "sunhideused" } x: def.UnhideWhenUsed = On(x.N); break;
+						case Cw { Word: "shidden" }: def.Hidden = true; break;
+						case Cw { Word: "sautoupd" }: def.AutoUpdate = true; break;
+						case Cw { Word: "slocked" }: def.Locked = true; break;
+						case Cw { Word: "additive" or "tsrowd" or "styrsid" or "*" }: break;
+						case Cw x when conditional: break;
+						case Cw x when def.Kind == 't' && x.Word.StartsWith("tsc", StringComparison.Ordinal) && !x.Word.StartsWith("tscell", StringComparison.Ordinal):
+							conditional = true;    // (\tscfirstrow ...: what follows formats only those cells)
+							break;
+						case Cw x when def.Kind == 't' && TableStyleWord(def, x.Word, x.N): break;
+						case Cw x:
+							if (CharWord(def.C, x.Word, x.N)) { if (def.Kind == 'c') def.Words.Add((x.Word, x.N)); }
+							else if (def.Kind == 'c' || !ParaWord(def.P, x.Word, x.N)) BorderWord(x.Word, x.N);    // (\brdrs ... after \brdrt)
+							break;
 						case Txt t: name.Append(t.S); break;
 						case Hex h: name.Append((char)h.B); break;
+						case Uni u: name.Append((char)u.Code); break;
 					}
 				}
 				border = savedBorder;
-				def.P.Style = def.Number;
+				def.P.Style = def.Kind == 'p' ? def.Number : 0;
+				def.C.Style = 0;
 				def.Name = name.ToString().Split(';')[0].Trim();
 				if (def.Name == "") def.Name = "Style " + def.Number;
 				styles[def.Number] = def;
@@ -871,7 +960,34 @@ public static class RtfDocx {
 			}
 		}
 
+		// A table style's own words: the table's borders (each followed by its \brdr... words), cell margins (twips),
+		// cell shading and vertical alignment.
+		bool TableStyleWord(StyleDef def, string w, int? n) {
+			switch (w) {
+				case "trbrdrt": border = def.TableBorders[0] = new Border(); return true;
+				case "trbrdrl": border = def.TableBorders[1] = new Border(); return true;
+				case "trbrdrb": border = def.TableBorders[2] = new Border(); return true;
+				case "trbrdrr": border = def.TableBorders[3] = new Border(); return true;
+				case "trbrdrh": border = def.TableBorders[4] = new Border(); return true;
+				case "trbrdrv": border = def.TableBorders[5] = new Border(); return true;
+				case "tsbrdrt": case "tsbrdrl": case "tsbrdrb": case "tsbrdrr": case "tsbrdrh": case "tsbrdrv": case "tsbrdrdgl": case "tsbrdrdgr":
+					border = null; return true;    // (the cells' own borders in a style: not written)
+				case "trpaddl": def.PadL = n; return true;
+				case "trpaddr": def.PadR = n; return true;
+				case "trpaddt": def.PadT = n; return true;
+				case "trpaddb": def.PadB = n; return true;
+				case "tscellcbpat": def.CellCb = n ?? -1; return true;
+				case "tscellcfpat": def.CellCf = n ?? -1; return true;
+				case "tscellpct": def.CellPct = n ?? 0; return true;
+				case "tsvertalt": def.CellVAlign = 't'; return true;
+				case "tsvertalc": def.CellVAlign = 'c'; return true;
+				case "tsvertalb": def.CellVAlign = 'b'; return true;
+			}
+			return w.StartsWith("tr", StringComparison.Ordinal) || w.StartsWith("ts", StringComparison.Ordinal) || w.StartsWith("tbl", StringComparison.Ordinal);
+		}
+
 		static string StyleIdOf(string name) {
+			if (string.Equals(name, "Normal Table", StringComparison.OrdinalIgnoreCase)) return "TableNormal";    // (Word's id)
 			var m = Regex.Match(name, @"^toc (\d)$", RegexOptions.IgnoreCase);
 			if (m.Success) return "TOC" + m.Groups[1].Value;
 			var sb = new StringBuilder();
@@ -881,6 +997,61 @@ public static class RtfDocx {
 		}
 
 		StyleDef? StyleOf(int number) => styles.TryGetValue(number, out var s) ? s : null;
+		StyleDef? ParaStyleOf(int number) => StyleOf(number) is { Kind: 'p' } s ? s : null;
+
+		// A character style in use: its own words (those of the styles it is based on first) over the text's basis.
+		// (Default Paragraph Font is no style to write.)
+		StyleDef? CharStyleOf(int number) => number > 0 && StyleOf(number) is { Kind: 'c' } s && s.Id != "DefaultParagraphFont" ? s : null;
+		CharFmt CharStyleFmt(CharFmt basis, StyleDef def, int depth = 0) {
+			var f = def.BasedOn != def.Number && depth < 10 && CharStyleOf(def.BasedOn) is { } b ? CharStyleFmt(basis, b, depth + 1) : basis.Clone();
+			foreach (var (w, n) in def.Words) CharWord(f, w, n);
+			f.Style = 0;
+			return f;
+		}
+
+		// A table style in use by a cell's paragraph, as the cell's text sees it: the table style's formatting with the
+		// paragraph style's own over it (a paragraph style outranks a table style).
+		StyleDef? TableStyleOf(int number) => number > 0 && StyleOf(number) is { Kind: 't' } s && s.Id != "TableNormal" ? s : null;
+
+		// A table style's table, cell, paragraph and run properties (w:style's pPr, rPr, tblPr, tcPr, in that order).
+		void TableStyleParts(W.Style style, StyleDef def) {
+			var pPr = new W.StyleParagraphProperties();
+			ParaDiff(pPr, def.P, new ParaFmt(), null, forceIndent: false);
+			if (pPr.HasChildren) style.Append(pPr);
+			var rPr = RunDiff(def.C, new CharFmt());
+			if (rPr.Count > 0) style.Append(new W.StyleRunProperties(rPr));
+			var tblPr = new W.StyleTableProperties();
+			if (def.TableBorders.Any(x => x != null)) {
+				var borders = new W.TableBorders();
+				if (def.TableBorders[0] is { } t) borders.Append(BorderOf<W.TopBorder>(t));
+				if (def.TableBorders[1] is { } l) borders.Append(BorderOf<W.LeftBorder>(l));
+				if (def.TableBorders[2] is { } bt) borders.Append(BorderOf<W.BottomBorder>(bt));
+				if (def.TableBorders[3] is { } r) borders.Append(BorderOf<W.RightBorder>(r));
+				if (def.TableBorders[4] is { } h) borders.Append(BorderOf<W.InsideHorizontalBorder>(h));
+				if (def.TableBorders[5] is { } v) borders.Append(BorderOf<W.InsideVerticalBorder>(v));
+				tblPr.Append(borders);
+			}
+			if (def.PadL != null || def.PadR != null || def.PadT != null || def.PadB != null) {
+				var mar = new W.TableCellMarginDefault();
+				if (def.PadT is int pt) mar.Append(new W.TopMargin { Width = pt.ToString(CultureInfo.InvariantCulture), Type = W.TableWidthUnitValues.Dxa });
+				if (def.PadL is int pl) mar.Append(new W.TableCellLeftMargin { Width = (short)Math.Clamp(pl, 0, 2000), Type = W.TableWidthValues.Dxa });
+				if (def.PadB is int pb) mar.Append(new W.BottomMargin { Width = pb.ToString(CultureInfo.InvariantCulture), Type = W.TableWidthUnitValues.Dxa });
+				if (def.PadR is int pr) mar.Append(new W.TableCellRightMargin { Width = (short)Math.Clamp(pr, 0, 2000), Type = W.TableWidthValues.Dxa });
+				tblPr.Append(mar);
+			}
+			if (tblPr.HasChildren) style.Append(tblPr);
+			var tcPr = new W.StyleTableCellProperties();
+			if (CellFill(def.CellCb, def.CellCf, def.CellPct) is { } fill) tcPr.Append(new W.Shading { Val = W.ShadingPatternValues.Clear, Color = "auto", Fill = fill });
+			if (def.CellVAlign != 't') tcPr.Append(new W.TableCellVerticalAlignment { Val = def.CellVAlign == 'c' ? W.TableVerticalAlignmentValues.Center : W.TableVerticalAlignmentValues.Bottom });
+			if (tcPr.HasChildren) style.Append(tcPr);
+		}
+
+		// A cell's fill: its background pattern color, or the foreground over it at the shading's percentage (1/100 %).
+		string? CellFill(int cb, int cf, int shading) {
+			string? fill = cf >= 0 && shading >= 10000 ? ColorHex(cf) : cb >= 0 ? ColorHex(cb) : null;
+			if (cf >= 0 && cb >= 0 && shading is > 0 and < 10000) fill = Blend(ColorHex(cb) ?? "FFFFFF", ColorHex(cf) ?? "000000", shading / 10000.0);
+			return fill;
+		}
 
 		// ---- lists
 
@@ -1395,9 +1566,16 @@ public static class RtfDocx {
 			var first = laid[0].Def;
 			var table = new W.Table();
 			var tblPr = new W.TableProperties();
+			// The table's style, as a style to come back to: the RTF gives every cell its borders and shading itself, so
+			// where a cell has none the style's are turned off (Word's RTF reads the same way).
+			var tableStyle = TableStyleOf(first.Style);
+			if (tableStyle != null) tblPr.Append(new W.TableStyle { Val = tableStyle.Id });
 			tblPr.Append(new W.TableWidth { Width = tableWidth.ToString(CultureInfo.InvariantCulture), Type = W.TableWidthUnitValues.Dxa });
 			if (first.Align != 'l') tblPr.Append(new W.TableJustification { Val = first.Align == 'c' ? W.TableRowAlignmentValues.Center : W.TableRowAlignmentValues.Right });
 			if (tableLeft != 0) tblPr.Append(new W.TableIndentation { Width = tableLeft, Type = W.TableWidthUnitValues.Dxa });
+			// (a styled table's cell without a border of its own on a side: nil there, so the style's doesn't show; per
+			// cell rather than in tblBorders, which the Docxodus engine lets win over the cells' own)
+			bool nilSides = tableStyle != null && tableStyle.TableBorders.Any(x => x != null);
 			tblPr.Append(new W.TableLayout { Type = W.TableLayoutValues.Fixed });
 			short padL = (short)Math.Clamp(first.PadL ?? first.Gap, 0, 2000), padR = (short)Math.Clamp(first.PadR ?? first.Gap, 0, 2000);
 			tblPr.Append(new W.TableCellMarginDefault(new W.TableCellLeftMargin { Width = padL, Type = W.TableWidthValues.Dxa }, new W.TableCellRightMargin { Width = padR, Type = W.TableWidthValues.Dxa }));
@@ -1434,18 +1612,18 @@ public static class RtfDocx {
 					int spanCount = edges.IndexOf(right) - edges.IndexOf(left);
 					if (spanCount > 1) tcPr.Append(new W.GridSpan { Val = spanCount });
 					if (cd.VMerge != null) tcPr.Append(new W.VerticalMerge { Val = cd.VMerge == "restart" ? W.MergedCellValues.Restart : W.MergedCellValues.Continue });
-					if (cd.Borders.Any(b => b != null)) {
+					if (cd.Borders.Any(b => b != null) || nilSides) {
 						var borders = new W.TableCellBorders();
-						if (cd.Borders[0] is { } t) borders.Append(BorderOf<W.TopBorder>(t));
-						if (cd.Borders[1] is { } l) borders.Append(BorderOf<W.LeftBorder>(l));
-						if (cd.Borders[2] is { } b) borders.Append(BorderOf<W.BottomBorder>(b));
-						if (cd.Borders[3] is { } r) borders.Append(BorderOf<W.RightBorder>(r));
+						if (cd.Borders[0] is { } t) borders.Append(BorderOf<W.TopBorder>(t)); else if (nilSides) borders.Append(new W.TopBorder { Val = W.BorderValues.Nil });
+						if (cd.Borders[1] is { } l) borders.Append(BorderOf<W.LeftBorder>(l)); else if (nilSides) borders.Append(new W.LeftBorder { Val = W.BorderValues.Nil });
+						if (cd.Borders[2] is { } b) borders.Append(BorderOf<W.BottomBorder>(b)); else if (nilSides) borders.Append(new W.BottomBorder { Val = W.BorderValues.Nil });
+						if (cd.Borders[3] is { } r) borders.Append(BorderOf<W.RightBorder>(r)); else if (nilSides) borders.Append(new W.RightBorder { Val = W.BorderValues.Nil });
 						tcPr.Append(borders);
 					}
-					string? fill = cd.CfPat >= 0 && cd.Shading >= 10000 ? ColorHex(cd.CfPat) : cd.CbPat >= 0 ? ColorHex(cd.CbPat) : null;
-					if (cd.CfPat >= 0 && cd.CbPat >= 0 && cd.Shading is > 0 and < 10000) fill = Blend(ColorHex(cd.CbPat) ?? "FFFFFF", ColorHex(cd.CfPat) ?? "000000", cd.Shading / 10000.0);
-					if (fill != null) tcPr.Append(new W.Shading { Val = W.ShadingPatternValues.Clear, Color = "auto", Fill = fill });
-					if (cd.VAlign != 't') tcPr.Append(new W.TableCellVerticalAlignment { Val = cd.VAlign == 'c' ? W.TableVerticalAlignmentValues.Center : W.TableVerticalAlignmentValues.Bottom });
+					string? fill = CellFill(cd.CbPat, cd.CfPat, cd.Shading);
+					if (fill != null || tableStyle?.HasCellLook == true) tcPr.Append(new W.Shading { Val = W.ShadingPatternValues.Clear, Color = "auto", Fill = fill ?? "auto" });
+					if (cd.VAlign != 't' || (tableStyle != null && tableStyle.CellVAlign != 't'))
+						tcPr.Append(new W.TableCellVerticalAlignment { Val = cd.VAlign switch { 'c' => W.TableVerticalAlignmentValues.Center, 'b' => W.TableVerticalAlignmentValues.Bottom, _ => W.TableVerticalAlignmentValues.Top } });
 					tc.Append(tcPr);
 					foreach (var block in blocks) tc.Append(block);
 					if (!blocks.Any() || blocks[^1] is W.Table) tc.Append(new W.Paragraph());
@@ -1475,9 +1653,14 @@ public static class RtfDocx {
 		// ---- one paragraph
 
 		W.Paragraph BuildParagraph(Story st, ParaFmt f, CharFmt mark, W.SectionProperties? sectPr) {
-			var style = StyleOf(f.Style) ?? StyleOf(0);
+			var style = ParaStyleOf(f.Style) ?? ParaStyleOf(0);
 			var basisP = style?.P ?? new ParaFmt();
 			var basisC = style?.C ?? new CharFmt();
+			// (in a table with a style, the text starts from the table style's formatting, the paragraph style's own over it)
+			if ((f.InTable || f.Itap > 0) && TableStyleOf(row.Style) is { } ts) {
+				basisP = basisP.Under(ts.P, new ParaFmt());
+				basisC = basisC.Under(ts.C, new CharFmt());
+			}
 			var numbering = Numbering(f, st.PnText);
 			if (f.Pn == null && f.Ls == 0 && st.Part == main) { /* (a paragraph between list items: the list goes on after it) */ }
 			var pPr = new W.ParagraphProperties();
@@ -1551,7 +1734,10 @@ public static class RtfDocx {
 
 		W.Run NewRun(CharFmt f, CharFmt basis, params OpenXmlElement[] content) {
 			var run = new W.Run();
-			var props = RunDiff(f, basis);
+			// (a character style: the run names it, and only what differs from the style is the run's own)
+			var charStyle = CharStyleOf(f.Style);
+			var props = RunDiff(f, charStyle != null ? CharStyleFmt(basis, charStyle) : basis);
+			if (charStyle != null) props.Insert(0, new W.RunStyle { Val = charStyle.Id });
 			if (props.Count > 0) run.Append(new W.RunProperties(props));
 			foreach (var e in content) run.Append(e);
 			return run;
@@ -1858,21 +2044,46 @@ public static class RtfDocx {
 				new W.ParagraphPropertiesDefault(new W.ParagraphPropertiesBaseStyle(new W.WidowControl { Val = false }, new W.SpacingBetweenLines { Before = "0", After = "0", Line = "240", LineRule = W.LineSpacingRuleValues.Auto }))));
 			if (!styles.ContainsKey(0)) styles[0] = new StyleDef { Number = 0, Name = "Normal", Id = "Normal" };
 			foreach (var def in styles.Values.OrderBy(d => d.Number)) {
-				var basedOn = def.BasedOn >= 0 && def.BasedOn != def.Number ? StyleOf(def.BasedOn) : null;
-				var style = new W.Style { Type = W.StyleValues.Paragraph, StyleId = def.Id };
+				if (def.Kind != 'p' && def.Id is "DefaultParagraphFont" or "TableNormal") continue;    // (written below, as Word has them)
+				var basedOn = def.BasedOn >= 0 && def.BasedOn != def.Number && StyleOf(def.BasedOn) is { } b && b.Kind == def.Kind ? b : null;
+				var style = new W.Style {
+					Type = def.Kind switch { 'c' => W.StyleValues.Character, 't' => W.StyleValues.Table, _ => W.StyleValues.Paragraph },
+					StyleId = def.Id,
+				};
 				if (def.Number == 0) style.Default = true;
 				style.Append(new W.StyleName { Val = def.Name });
 				if (basedOn != null) style.Append(new W.BasedOn { Val = basedOn.Id });
-				if (def.Next >= 0 && StyleOf(def.Next) is { } next) style.Append(new W.NextParagraphStyle { Val = next.Id });
-				style.Append(new W.PrimaryStyle());
-				var pPr = new W.StyleParagraphProperties();
-				var basisP = basedOn?.P ?? defP;
-				ParaDiff(pPr, def.P, basisP, null, forceIndent: false);
-				var heading = Regex.Match(def.Name, @"^heading ([1-9])$", RegexOptions.IgnoreCase);
-				if (heading.Success && def.P.Outline < 0 && !pPr.Elements<W.OutlineLevel>().Any()) pPr.Append(new W.OutlineLevel { Val = int.Parse(heading.Groups[1].Value) - 1 });
-				if (pPr.HasChildren) style.Append(pPr);
-				var rPr = RunDiff(def.C, basedOn?.C ?? defC);
-				if (rPr.Count > 0) style.Append(new W.StyleRunProperties(rPr));
+				if (def.Kind == 'p' && def.Next >= 0 && def.Next != def.Number && StyleOf(def.Next) is { Kind: 'p' } next) style.Append(new W.NextParagraphStyle { Val = next.Id });
+				if (def.Link >= 0 && StyleOf(def.Link) is { } link && link.Kind != def.Kind && link.Kind != 't') style.Append(new W.LinkedStyle { Val = link.Id });
+				if (def.AutoUpdate) style.Append(new W.AutoRedefine());
+				if (def.Hidden) style.Append(new W.StyleHidden());
+				if (def.Priority > 0) style.Append(new W.UIPriority { Val = def.Priority });
+				if (def.SemiHidden) style.Append(new W.SemiHidden());
+				if (def.UnhideWhenUsed) style.Append(new W.UnhideWhenUsed());
+				if (styleFlags ? def.QFormat : def.Kind == 'p') style.Append(new W.PrimaryStyle());
+				if (def.Locked) style.Append(new W.Locked());
+				switch (def.Kind) {
+					case 'p': {
+						var pPr = new W.StyleParagraphProperties();
+						var basisP = basedOn?.P ?? defP;
+						ParaDiff(pPr, def.P, basisP, null, forceIndent: false);
+						var heading = Regex.Match(def.Name, @"^heading ([1-9])$", RegexOptions.IgnoreCase);
+						if (heading.Success && def.P.Outline < 0 && !pPr.Elements<W.OutlineLevel>().Any()) pPr.Append(new W.OutlineLevel { Val = int.Parse(heading.Groups[1].Value) - 1 });
+						if (pPr.HasChildren) style.Append(pPr);
+						var rPr = RunDiff(def.C, basedOn?.C ?? defC);
+						if (rPr.Count > 0) style.Append(new W.StyleRunProperties(rPr));
+						break;
+					}
+					case 'c': {
+						var basis = basedOn != null ? CharStyleFmt(defC, basedOn) : defC;
+						var rPr = RunDiff(CharStyleFmt(defC, def), basis);
+						if (rPr.Count > 0) style.Append(new W.StyleRunProperties(rPr));
+						break;
+					}
+					default:
+						TableStyleParts(style, def);
+						break;
+				}
 				root.Append(style);
 			}
 			// (the notes' reference and text styles Word expects, when there are notes)
@@ -1887,6 +2098,7 @@ public static class RtfDocx {
 			// document then counts as changed)
 			root.Append(new W.Style(new W.StyleName { Val = "Default Paragraph Font" }, new W.UIPriority { Val = 1 }, new W.SemiHidden(), new W.UnhideWhenUsed())
 				{ Type = W.StyleValues.Character, StyleId = "DefaultParagraphFont", Default = true });
+			bool Has(string id) => root.Elements<W.Style>().Any(s => s.StyleId == id);
 			root.Append(new W.Style(new W.StyleName { Val = "Normal Table" }, new W.UIPriority { Val = 99 }, new W.SemiHidden(), new W.UnhideWhenUsed(),
 				new W.StyleTableProperties(new W.TableIndentation { Width = 0, Type = W.TableWidthUnitValues.Dxa },
 					new W.TableCellMarginDefault(new W.TopMargin { Width = "0", Type = W.TableWidthUnitValues.Dxa }, new W.TableCellLeftMargin { Width = 108, Type = W.TableWidthValues.Dxa },
@@ -1894,8 +2106,9 @@ public static class RtfDocx {
 				{ Type = W.StyleValues.Table, StyleId = "TableNormal", Default = true });
 			root.Append(new W.Style(new W.StyleName { Val = "No List" }, new W.UIPriority { Val = 99 }, new W.SemiHidden(), new W.UnhideWhenUsed())
 				{ Type = W.StyleValues.Numbering, StyleId = "NoList", Default = true });
-			root.Append(new W.Style(new W.StyleName { Val = "Hyperlink" }, new W.UIPriority { Val = 99 }, new W.UnhideWhenUsed(),
-				new W.StyleRunProperties(new W.Color { Val = "0563C1" }, new W.Underline { Val = W.UnderlineValues.Single })) { Type = W.StyleValues.Character, StyleId = "Hyperlink" });
+			if (!Has("Hyperlink"))
+				root.Append(new W.Style(new W.StyleName { Val = "Hyperlink" }, new W.UIPriority { Val = 99 }, new W.UnhideWhenUsed(),
+					new W.StyleRunProperties(new W.Color { Val = "0563C1" }, new W.Underline { Val = W.UnderlineValues.Single })) { Type = W.StyleValues.Character, StyleId = "Hyperlink" });
 			part.Styles = root;
 			part.Styles.Save();
 		}
