@@ -260,6 +260,8 @@
   "New page": "Página nueva",
   "Insert a table — pick its size on the grid": "Insertar una tabla — elija su tamaño en la cuadrícula",
   "Insert a picture from a file": "Insertar una imagen desde un archivo",
+  "Insert a text box at the caret": "Insertar un cuadro de texto en el cursor",
+  "▢ Text Box": "▢ Cuadro de texto",
   "Link the selected text to a URL (Ctrl+K)": "Vincular el texto seleccionado a una URL (Ctrl+K)",
   "Remove the link at the caret": "Quitar el vínculo del cursor",
   "Comment on the selection": "Comentar la selección",
