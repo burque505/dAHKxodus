@@ -38,6 +38,7 @@ You need Windows 10 or 11 (with the WebView2 runtime, which Windows 11 has), [Au
   The measure run also writes a recovery copy (kept as `out.autosave.docx`) and checks that the save removes it. `-Recovery` starts it as after a crash (a recovery copy left behind, started without a document, the copy recovered); `-RecoveryLater` leaves a copy and starts with the file (the copy must wait); `-Language es` runs it in Spanish.
 - `tests\check-lang.ps1`: checks that each `lang\*.json` has every text of `lang\en.json`, with the same placeholders. `node tests\check-ribbon-lang.mjs` checks the ribbon's tables (`lang\*.ribbon.json`).
 - `tests\check-saved.ps1 out.docx`: checks that copy: the comment's author, initials and date, and the picture stored in `word/media`.
+- `tests\pdf-markup-check.ps1`: Export to PDF on `samples\markup-test.docx`, as the pages, showing markup in balloons, and with the comments listed after the text; the balloon PDF must gain the pages for its long comment. `samples\make_markup_docx.ps1` makes the sample with Word.
 
 ## Files
 
@@ -46,6 +47,8 @@ The **File** menu (the File tab, or Alt+F) has New, Open, Save, Save As, the rec
 ### Print, PDF and other formats
 
 **File > Print** (Ctrl+P) shows the print dialog, with its preview and printer; **File > Export to PDF** saves the document's pages as a PDF. Both print the page view as it shows (dAHKxodus switches to it at 100% for them, and back after), on paper the size of the document's first page, without the ribbon or the comment cards.
+
+When the document has comments or tracked changes, Export to PDF asks what the PDF should show, as Word's Save as PDF > Options does. **Document** is the page view's pages, as above. **Document showing markup** marks the tracked changes as Word prints them, and puts the comments either **in balloons beside each page** (Word's All Markup print: the page made smaller beside a markup area; a comment too long for its balloon is printed in full on pages after the last) or **listed after the text**. The markup PDF is laid out again from the document as Save would write it, in a browser view of its own, so the window's view doesn't change. dAHKxodus remembers the choice (`[General] PdfMarkup` in settings.ini). Scripts: `Doc.ExportPdf(path)` for the pages, `Doc.ExportPdf(path, "balloons")` or `Doc.ExportPdf(path, "endnotes")` for the document showing markup.
 
 **File > Save a Copy As** writes a copy as a web page (.html, pictures included), Markdown (.md) or plain text (.txt, UTF-8). The window goes on with the .docx, which stays as it was: a copy never takes its place. Tracked changes are accepted in the copy and comments left out; Markdown has no pictures yet. Scripts: `Doc.SaveCopy(path)`, the format by the extension.
 

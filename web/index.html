@@ -1628,6 +1628,43 @@ function printDone() {
 }
 window.addEventListener("afterprint", () => printDone());
 
+// --- Export to PDF showing markup (Word's Save as PDF > "Document showing markup"): the engine's export
+// (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, with its tracked changes
+// marked as Word prints them and its comments in balloons beside each page (Word's All Markup print; a comment cut
+// short there is printed in full on pages after the last, as Word's Print to PDF does) or listed after the text. The
+// host prints the standalone HTML it answers (markupHtml) to PDF; the editor's view is not touched.
+function markupCounts() {
+  try {
+    return { comments: ribbon?.editor?.listComments().length ?? 0, revisions: ribbon?.editor?.listRevisions().length ?? 0 };
+  } catch {
+    return { comments: 0, revisions: 0 };
+  }
+}
+const MARKUP_LAYOUTS = {
+  balloons: { commentProfile: "margin", commentColumnPlacement: "balloons", balloonOverflow: "appendix" },
+  endnotes: { commentProfile: "endnotes" },
+};
+let exportBrowser = null;
+async function exportMarkup(id, layout, title) {
+  try {
+    if (!ribbon?.editor) throw new Error("nothing is open");
+    const bytes = ribbon.save();
+    exportBrowser ??= await import("./node_modules/docxodus/dist/export-browser.bundle.js");
+    const started = performance.now();
+    const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, {
+      reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
+      title: title || "Document",
+    });
+    // (the fonts warning comes with every export in a browser: it cannot name the font files it used)
+    const warnings = result.warnings.filter((w) => w.code !== "font_environment_unverified").map((w) => `${w.code}: ${w.message}`);
+    post({ type: "markupHtml", id, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
+  } catch (err) {
+    // (the export's own errors name their code and phase: "pagination_failure (pagination): ...")
+    const what = err?.code && err?.phase ? `${err.code} (${err.phase}): ${err.message}` : String(err?.message ?? err);
+    post({ type: "markupHtml", id, error: what });
+  }
+}
+
 // The host's commands at the foot of the ribbon's File menu (after New, Open, Save, Save As and Recent).
 const hostFileMenu = () => [
   { id: "newTemplate", label: ui.newTemplate ?? "New from Template…", title: ui.newTemplateTip ?? "", separatorBefore: true },
@@ -2531,6 +2568,8 @@ host?.addEventListener("message", async (e) => {
       preparePrint(m.id);
     } else if (m.type === "printDone") {
       printDone();
+    } else if (m.type === "exportMarkup") {    // Export to PDF showing markup: the standalone pages for the host to print
+      exportMarkup(m.id, m.layout, m.title);
     } else if (m.type === "snapshot") {
       snapshot(m.id);
     } else if (m.type === "status") {
@@ -2796,7 +2835,9 @@ ribbon = mountRibbon("#app", {
     if (id === "print") recordLine("Doc.Print()");
     else if (id === "pdf") recordLine("; " + ui.recordSkipped.replace("{0}", ui.pdf ?? "Export to PDF"));
     else if (id === "copy") recordLine("; " + ui.recordSkipped.replace("{0}", ui.copy ?? "Save a Copy As"));
-    post({ type: { settings: "settingsRequest", close: "closeRequest", print: "printRequest", pdf: "pdfRequest", copy: "copyRequest" }[id] ?? "fileMenu", id });
+    // (Export to PDF says whether the document has markup: only then does the host ask how to print it)
+    post({ type: { settings: "settingsRequest", close: "closeRequest", print: "printRequest", pdf: "pdfRequest", copy: "copyRequest" }[id] ?? "fileMenu", id,
+      ...(id === "pdf" ? markupCounts() : {}) });
   },
   onOpen: () => ribbon && addAhkButton(),
   // Scripts' Command event (a macro recorder's source later), and TextChanged after a command.

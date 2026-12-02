@@ -10,6 +10,7 @@
 ;   Doc.Find({text: "Sir", matchCase: true})    ; ... or as one object, by name
 ;   MsgBox Doc.Text                       ; queries read as properties (or Doc.Text())
 ;   Doc.Save("C:\Letters\letter.docx")    ; the program's own: Open, New, Save, ExportPdf, Close, SetStatus, ...
+;   Doc.ExportPdf("C:\Letters\letter.pdf", "balloons")    ; showing markup: comments in balloons ("endnotes": after the text)
 ;
 ;   Doc.On("Saved", (e) => ToolTip("Saved " e.Path))    ; react to an event
 ;   Doc.Off("Saved")                                    ; stop (Doc.Off() stops all)

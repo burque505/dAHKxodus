@@ -43,7 +43,8 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   rows in one, or a Word file or PDF per row); the Mailings tab (done: a Merge Fields pane to insert, format and edit
   merge fields; recipients chosen, edited or cleared; Address Block, Greeting Line and Rules; envelopes printed on
   their own paper size; labels in Avery and custom sizes; Preview Results a record at a time); table selection
-  (done: cells, rows, columns and whole tables, the ⊞ handle and Table Layout > Select)
+  (done: cells, rows, columns and whole tables, the ⊞ handle and Table Layout > Select); Export to PDF showing markup
+  (done: tracked changes and comments, in balloons as Word prints them or listed after the text)
 - [ ] **9. Spanish:** the whole program, the ribbon included
 - [ ] **10. Text boxes:** editing in them, then inserting and moving them
 - [ ] **11. Compare and find commands:** Review > Compare two versions of a document, the differences shown as

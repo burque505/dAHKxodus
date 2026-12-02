@@ -240,6 +240,13 @@
   "print.failed": "dAHKxodus no pudo preparar las páginas de {0} para imprimir.",
   "print.pdfSaved": "PDF guardado: {0}",
   "print.pdfFailed": "dAHKxodus no pudo escribir el PDF {0}.",
+  "pdfMarkup.title": "Exportar {0} a PDF",
+  "pdfMarkup.note": "Este documento tiene marcas: comentarios ({0}) y cambios controlados ({1}). ¿Qué debe mostrar el PDF?",
+  "pdfMarkup.document": "Documento: las páginas como las muestra la vista de página, sin comentarios",
+  "pdfMarkup.markup": "Documento con marcas: los cambios controlados marcados, y los comentarios",
+  "pdfMarkup.balloons": "en globos junto a cada página, como los imprime Word",
+  "pdfMarkup.endnotes": "en una lista después del texto",
+  "pdfMarkup.export": "Exportar",
 
   "hotkeys.snippet": "Fragmentos",
   "page.snippets": "Fragmentos",

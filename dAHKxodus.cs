@@ -30,6 +30,7 @@
 #load "host\RibbonButtons.cs"
 #load "host\Snippets.cs"
 #load "host\PrintPages.cs"
+#load "host\MarkupPdf.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -1232,8 +1233,10 @@ class MainForm : Form {
                 case "printRequest":    // File > Print, Ctrl+P
                     BeginInvoke(Print);
                     break;
-                case "pdfRequest":    // File > Export to PDF
-                    BeginInvoke(() => ExportPdf());
+                case "pdfRequest":    // File > Export to PDF (with the document's comments and tracked changes counted)
+                    var marks = (m.TryGetProperty("comments", out var nc) && nc.ValueKind == JsonValueKind.Number ? nc.GetInt32() : 0,
+                        m.TryGetProperty("revisions", out var nr) && nr.ValueKind == JsonValueKind.Number ? nr.GetInt32() : 0);
+                    BeginInvoke(() => ExportPdf(marks: marks));
                     break;
                 case "copyRequest":    // File > Save a Copy As (HTML, Markdown, plain text)
                     BeginInvoke(() => _ = SaveCopyAsync(null));
@@ -1244,6 +1247,10 @@ class MainForm : Form {
                 case "printReady":
                     var printId = m.TryGetProperty("id", out var pid) && pid.ValueKind == JsonValueKind.Number ? pid.GetInt32() : 0;
                     if (pendingPrints.Remove(printId, out var printWaiter)) printWaiter.TrySetResult(m.Clone());
+                    break;
+                case "markupHtml":    // the document's standalone export showing markup (ExportMarkupPdfAsync)
+                    var markupId = m.TryGetProperty("id", out var mid) && mid.ValueKind == JsonValueKind.Number ? mid.GetInt32() : 0;
+                    if (pendingMarkup.Remove(markupId, out var markupWaiter)) markupWaiter.TrySetResult(m.Clone());
                     break;
                 case "closeRequest":    // File > Close: as the window's own close (asks to save a changed document)
                     BeginInvoke(Close);
@@ -1451,6 +1458,8 @@ class MainForm : Form {
 
     readonly Dictionary<int, TaskCompletionSource<JsonElement>> pendingPrints = new();
     int nextPrint;
+    readonly Dictionary<int, TaskCompletionSource<JsonElement>> pendingMarkup = new();
+    int nextMarkup;
 
     // The page switches to page view at 100% and says the first page's size (inches), the count and every page's size
     // (points, "612x792,792x612"); null when it can't.
@@ -1532,7 +1541,7 @@ class MainForm : Form {
     }
 
     // File > Export to PDF: asks where (the document's name and folder to start), writes the PDF, puts the view back.
-    async void ExportPdf(string? path = null) => await ExportPdfAsync(path);
+    async void ExportPdf(string? path = null, (int comments, int revisions) marks = default) => await ExportPdfAsync(path, marks: marks);
 
     // ---- Save a Copy As
 
@@ -1573,7 +1582,10 @@ class MainForm : Form {
     }
 
     // Quiet (a script's Doc.ExportPdf): no message, no measure check; the result says whether the PDF was written.
-    async Task<bool> ExportPdfAsync(string? path, bool quiet = false) {
+    // markup: "" for the page view's pages; "balloons" or "endnotes" for the document showing markup (MarkupPdf).
+    // marks: the document's comments and tracked changes (File > Export to PDF): with any, the user is asked which,
+    // after the file name, as Word's Save as PDF > Options asks.
+    async Task<bool> ExportPdfAsync(string? path, bool quiet = false, string markup = "", (int comments, int revisions) marks = default) {
         if (asking || web.CoreWebView2 == null) return false;
         if (path == null) {
             asking = true;
@@ -1584,7 +1596,21 @@ class MainForm : Form {
                 };
                 if (dlg.ShowDialog(this) != DialogResult.OK) return false;
                 path = dlg.FileName;
+                if (marks.comments + marks.revisions > 0) {
+                    using var what = new PdfMarkupDialog(DocName, marks.comments, marks.revisions, Settings.Get("General", "PdfMarkup", "balloons"));
+                    if (what.ShowDialog(this) != DialogResult.OK) return false;
+                    markup = what.Markup;
+                    Settings.Set("General", "PdfMarkup", markup == "" ? "none" : markup);
+                }
             } finally { asking = false; }
+        }
+        if (markup != "") {
+            var written = await ExportMarkupPdfAsync(path, markup);
+            if (written) _ = RunHookAsync(HookEvent.PdfExported, path);
+            if (quiet || measureOut != "") return written;
+            if (written) SendStatus(Lang.T("print.pdfSaved", path));
+            else MessageBox.Show(this, Lang.T("print.pdfFailed", path), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return written;
         }
         var size = await PreparePrintAsync();
         var ok = false;
@@ -1617,6 +1643,36 @@ class MainForm : Form {
         if (ok) SendStatus(Lang.T("print.pdfSaved", path));
         else MessageBox.Show(this, Lang.T("print.pdfFailed", path), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
         return ok;
+    }
+
+    // The document showing markup as a PDF: the page's standalone export of it (markupHtml: comments in balloons or
+    // after the text, changes marked), printed in a WebView2 of its own (MarkupPdf). False (and a log line) when it
+    // can't; the editor's view is not touched either way.
+    async Task<bool> ExportMarkupPdfAsync(string path, string layout) {
+        var id = ++nextMarkup;
+        var done = new TaskCompletionSource<JsonElement>();
+        pendingMarkup[id] = done;
+        Send(new { type = "exportMarkup", id, layout, title = Path.GetFileNameWithoutExtension(DocName) });
+        // (the export's own time limit is shorter: an answer, success or failure, comes before this)
+        var first = await Task.WhenAny(done.Task, Task.Delay(180_000));
+        pendingMarkup.Remove(id);
+        if (first != done.Task) { Log("pdf markup: the page did not answer in 180 s"); return false; }
+        var r = done.Task.Result;
+        if (r.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } message) { Log("pdf markup: the export failed: " + message); return false; }
+        if (r.TryGetProperty("warnings", out var warnings) && warnings.ValueKind == JsonValueKind.Array)
+            foreach (var w in warnings.EnumerateArray()) Log("pdf markup: " + w.GetString());
+        var html = r.TryGetProperty("html", out var h) ? h.GetString() ?? "" : "";
+        if (html == "") { Log("pdf markup: the page answered no pages"); return false; }
+        var clock = Stopwatch.StartNew();
+        try {
+            var pages = await MarkupPdf.PrintAsync(await browser!, Handle, html, path, Log);
+            Log($"pdf: written {Path.GetFileName(path)} showing markup ({layout}): export {r.GetProperty("ms").GetInt32()} ms, " +
+                $"{r.GetProperty("pages").GetInt32()} pages; printed {pages} pages in {clock.ElapsedMilliseconds} ms ({new FileInfo(path).Length:N0} bytes)");
+            return true;
+        } catch (Exception ex) {
+            Log("pdf markup: printing failed: " + ex.Message);
+            return false;
+        }
     }
 
     // The PDF through the DevTools protocol (Page.printToPDF), which gives each page the size of its @page box
@@ -1762,7 +1818,7 @@ class MainForm : Form {
         ("mergeFields", "query", "The document's merge fields: an array of {name, kind (merge, fillin, ask, placeholder, control), label, default, yesNo}.", [], "array"),
         ("open", "file", "Open a .docx (asks to save the one open first, if it has changes). A template (.dotx, .dotm) opens to be edited.", ["path"], "true, or false when it could not be opened or the user cancelled"),
         ("save", "file", "Save the document: to its file (asking where if it has none), or to path.", ["path?"], "true once written, false when not"),
-        ("exportPdf", "file", "Write the document's pages as a PDF.", ["path"], "true once written"),
+        ("exportPdf", "file", "Write the document's pages as a PDF. markup \"balloons\" prints it showing markup as Word does (tracked changes marked, comments in balloons beside each page, a comment cut short there printed in full after the last page); \"endnotes\" lists the comments after the text instead. Without it, the pages as the page view shows them.", ["path", "markup?"], "true once written"),
         ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown) or .txt (plain text). The document stays as it is.", ["path"], "true once written"),
         ("print", "file", "Show the print dialog.", [], null),
         ("close", "file", "Close this window (asks to save a changed document); dAHKxodus ends with its last window.", [], null),
@@ -1918,7 +1974,10 @@ class MainForm : Form {
                 return Ok(await SaveAsync(saveAs: false, target is null or "" ? null : Path.GetFullPath(target), hooks: false));
             case "exportPdf":
                 NotAsking();
-                return Ok(await ExportPdfAsync(Path.GetFullPath(Arg("path")), quiet: true));
+                var markup = OptArg("markup") ?? "";
+                if (markup != "" && !MarkupPdf.Layouts.Contains(markup, StringComparer.OrdinalIgnoreCase))
+                    throw new ScriptError("bad_arguments", $"exportPdf: markup is \"balloons\" or \"endnotes\", not \"{markup}\"");
+                return Ok(await ExportPdfAsync(Path.GetFullPath(Arg("path")), quiet: true, markup: markup.ToLowerInvariant()));
             case "saveCopy":
                 NotAsking();
                 var copyPath = Path.GetFullPath(Arg("path"));
