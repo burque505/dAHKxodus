@@ -197,7 +197,7 @@ async function openBytes(bytes, name) {
   docName = name;
   const loader = ribbon.loader;
   loader.show();
-  loader.stage({ title: "Opening " + name, copy: "Reading the document and laying out its paragraphs.", progress: 40, label: "Reading document" });
+  loader.stage({ title: ui.opening.replace("{0}", () => name), copy: ui.openingCopy, progress: 40, label: ui.openingLabel });
   await frame(); // let the new copy paint before the engine call
   let watching = true, last = performance.now(), longestGap = 0;
   const watch = (now) => { longestGap = Math.max(longestGap, now - last); last = now; if (watching) requestAnimationFrame(watch); };
@@ -216,7 +216,8 @@ async function openBytes(bytes, name) {
     windowSize: WINDOW_SIZE,
     onProgress: (mounted, total) => {
       if (!firstWindow) firstWindow = performance.now() - t;
-      loader.progress(40 + Math.round(55 * mounted / Math.max(total, 1)), `${mounted.toLocaleString()} of ${total.toLocaleString()} paragraphs`);
+      loader.progress(40 + Math.round(55 * mounted / Math.max(total, 1)),
+        ui.openingProgress.replace("{0}", mounted.toLocaleString()).replace("{1}", total.toLocaleString()));
     },
   });
   const opened = performance.now();
@@ -1546,6 +1547,9 @@ const ui = {
   // (the keys the page and the editor take without a button naming them: takenShortcuts)
   keyCut: "Cut", keyCopyFormat: "Copy formatting", keyPasteFormat: "Paste formatting", keyDocStart: "Start of document",
   keyDocEnd: "End of document", keyPrevPage: "Previous page", keyNextPage: "Next page",
+  // (the loading screen while a document opens: openBytes)
+  opening: "Opening {0}", openingCopy: "Reading the document and laying out its paragraphs.", openingLabel: "Reading document",
+  openingProgress: "{0} of {1} paragraphs",
   hooks: "Event hooks…", hooksTip: "Macros that run by themselves when something happens: a document opened or saved, a PDF exported, the window closing",
   snippets: "Snippets", snippetsTip: "Insert a piece of a document you kept: a letterhead, a clause, a signature block",
   snippetSave: "Save Selection as Snippet…", snippetSaveTip: "Keep what is selected, with its formatting, to insert again from this list",

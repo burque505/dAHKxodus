@@ -463,6 +463,8 @@ class MainForm : Form {
         keyCut = Lang.T("page.keyCut"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),
         keyDocStart = Lang.T("page.keyDocStart"), keyDocEnd = Lang.T("page.keyDocEnd"),
         keyPrevPage = Lang.T("page.keyPrevPage"), keyNextPage = Lang.T("page.keyNextPage"),
+        opening = Lang.T("page.opening"), openingCopy = Lang.T("page.openingCopy"), openingLabel = Lang.T("page.openingLabel"),
+        openingProgress = Lang.T("page.openingProgress"),
         ribbon = Lang.Ribbon(),
     });
 
