@@ -460,6 +460,9 @@ class MainForm : Form {
         hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"),
         myButtons = Lang.T("page.myButtons"), ribbonButtons = Lang.T("page.ribbonButtons"), ribbonButtonsTip = Lang.T("page.ribbonButtonsTip"),
         buttonMissing = Lang.T("page.buttonMissing"),
+        keyCut = Lang.T("page.keyCut"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),
+        keyDocStart = Lang.T("page.keyDocStart"), keyDocEnd = Lang.T("page.keyDocEnd"),
+        keyPrevPage = Lang.T("page.keyPrevPage"), keyNextPage = Lang.T("page.keyNextPage"),
         ribbon = Lang.Ribbon(),
     });
 

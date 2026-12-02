@@ -1543,6 +1543,9 @@ const ui = {
   hotkeys: "Hotkeys…", hotkeysTip: "Give a macro a hotkey: it runs while dAHKxodus is the active window",
   myButtons: "My buttons", ribbonButtons: "Ribbon buttons…", ribbonButtonsTip: "Put your macros on the ribbon as buttons of their own, here in My buttons",
   buttonMissing: "(its macro, {0}, is not there)",
+  // (the keys the page and the editor take without a button naming them: takenShortcuts)
+  keyCut: "Cut", keyCopyFormat: "Copy formatting", keyPasteFormat: "Paste formatting", keyDocStart: "Start of document",
+  keyDocEnd: "End of document", keyPrevPage: "Previous page", keyNextPage: "Next page",
   hooks: "Event hooks…", hooksTip: "Macros that run by themselves when something happens: a document opened or saved, a PDF exported, the window closing",
   snippets: "Snippets", snippetsTip: "Insert a piece of a document you kept: a letterhead, a clause, a signature block",
   snippetSave: "Save Selection as Snippet…", snippetSaveTip: "Keep what is selected, with its formatting, to insert again from this list",
@@ -1742,15 +1745,15 @@ window.addEventListener("keydown", (e) => {
 function takenShortcuts() {
   const tr = (english) => ui.ribbon?.[english] ?? english;
   const taken = paletteItems().filter((i) => i.keys && !i.key.startsWith("m:") && !i.key.startsWith("sn:")).map((i) => ({ keys: i.keys, name: i.name }));
-  for (const [keys, name] of [["Ctrl+Z", tr("Undo")], ["Ctrl+Y", tr("Redo")], ["Ctrl+A", "Select all"], ["Ctrl+C", "Copy"],
-    ["Ctrl+X", "Cut"], ["Ctrl+V", "Paste"], ["Ctrl+S", tr("Save")], ["Ctrl+Shift+S", tr("Save As…")], ["F12", tr("Save As…")],
+  for (const [keys, name] of [["Ctrl+Z", tr("Undo")], ["Ctrl+Y", tr("Redo")], ["Ctrl+A", tr("Select All")], ["Ctrl+C", tr("Copy")],
+    ["Ctrl+X", ui.keyCut], ["Ctrl+V", tr("Paste")], ["Ctrl+S", tr("Save")], ["Ctrl+Shift+S", tr("Save As…")], ["F12", tr("Save As…")],
     ["Ctrl+N", tr("New")], ["Ctrl+O", tr("Open…")], ["Ctrl+P", ui.print ?? "Print…"], ["Ctrl+,", ui.settings],
     ["Ctrl+Shift+P", ui.palette], ["Ctrl+Shift+R", ui.record], ["Alt+F", tr("File")], ["Ctrl+B", tr("Bold")],
     ["Ctrl+I", tr("Italic")], ["Ctrl+U", tr("Underline")], ["Ctrl+F", tr("Find")], ["Ctrl+H", tr("Replace")],
-    ["Ctrl+Shift+G", tr("Legal numbering (1., 1.1, 1.1.1)")], ["Ctrl+Shift+C", "Copy formatting"],
-    ["Ctrl+Shift+V", "Paste formatting"], ["Ctrl+Alt+Shift+V", tr("Keep Text Only")], ["Shift+F3", tr("Change Case (Shift+F3 cycles)")],
+    ["Ctrl+Shift+G", tr("Legal numbering (1., 1.1, 1.1.1)")], ["Ctrl+Shift+C", ui.keyCopyFormat],
+    ["Ctrl+Shift+V", ui.keyPasteFormat], ["Ctrl+Alt+Shift+V", tr("Keep Text Only")], ["Shift+F3", tr("Change Case (Shift+F3 cycles)")],
     ["Ctrl+Shift+8", tr("Show/Hide ¶: paragraph marks and tabs (Ctrl+Shift+8)")], ["Ctrl+Shift+F5", tr("Bookmark")], ["Ctrl+D", tr("Font settings")],
-    ["Ctrl+Home", "Start of document"], ["Ctrl+End", "End of document"], ["Ctrl+PageUp", "Previous page"], ["Ctrl+PageDown", "Next page"],
+    ["Ctrl+Home", ui.keyDocStart], ["Ctrl+End", ui.keyDocEnd], ["Ctrl+PageUp", ui.keyPrevPage], ["Ctrl+PageDown", ui.keyNextPage],
     ["Alt+Shift+Left", tr("Promote (Alt+Shift+Left)")], ["Alt+Shift+Right", tr("Demote (Alt+Shift+Right)")],
     ["Alt+Shift+Up", tr("Move Up (Alt+Shift+Up)")], ["Alt+Shift+Down", tr("Move Down (Alt+Shift+Down)")],
     ["Alt+Shift+Plus", tr("Expand (Alt+Shift+Plus)")], ["Alt+Shift+Minus", tr("Collapse (Alt+Shift+Minus)")],
