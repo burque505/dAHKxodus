@@ -1,7 +1,8 @@
 // The host's own text (its dialogs and messages, and the few labels the page adds to the ribbon) in the user's
 // language: lang\<code>.json beside the program, flat "key": "text" pairs, {0}-style placeholders. A key missing from
 // a language falls back to English, then to the key itself. Loaded by dAHKxodus.cs (#load).
-// The ribbon's own labels come from Docxodus and are English for now.
+// The ribbon's own labels and the PDF markup's words, keyed by their English, are in lang\<code>.ribbon.json and
+// lang\<code>.markup.json (Ribbon, Markup).
 using System.Globalization;
 using System.Text.Json;
 
@@ -49,13 +50,20 @@ public static class Lang {
 
     /// The ribbon's own text in this language: lang\<code>.ribbon.json, keyed by the ribbon's English ({} for English,
     /// or when there is no such file: the ribbon then stays English).
-    public static Dictionary<string, string> Ribbon() {
-        var path = Path.Combine(Folder, Code + ".ribbon.json");
+    public static Dictionary<string, string> Ribbon() => Table("ribbon");
+
+    /// Word's words in a PDF showing markup, in this language: lang\<code>.markup.json, keyed by Word's English (the
+    /// balloons' labels, a formatting change's wording, the comment list), with its unit, decimal separator and date
+    /// formats; {} for English.
+    public static Dictionary<string, string> Markup() => Table("markup");
+
+    static Dictionary<string, string> Table(string kind) {
+        var path = Path.Combine(Folder, $"{Code}.{kind}.json");
         if (Code == "en" || !File.Exists(path)) return new();
         try {
             return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? new();
         } catch (Exception ex) {
-            MainForm.Log($"lang {Code} ribbon: {ex.Message}");
+            MainForm.Log($"lang {Code} {kind}: {ex.Message}");
             return new();
         }
     }

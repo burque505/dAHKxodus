@@ -66,5 +66,21 @@ for (const file of readdirSync(join(root, "lang")).filter((f) => f.endsWith(".ri
   console.log(`ok     ${file}: ${Object.keys(labels).length} texts, ${missing.length} of the ribbon's ${words.length} not translated`
     + (missing.length ? `: ${missing.map((t) => JSON.stringify(t)).join(", ")}` : ""));
 }
+// The PDF markup's tables (lang\*.markup.json, keyed by Word's English): every key one the engine looks up
+// (MARKUP_TEXTS), its text with the English's {0}-style placeholders; a few keys are settings (unit, decimal, dates).
+const { MARKUP_TEXTS, MARKUP_TEXT_SETTINGS } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/markup-texts.js")).href);
+const placeholders = (text) => [...text.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort().join(" ");
+for (const file of readdirSync(join(root, "lang")).filter((f) => f.endsWith(".markup.json"))) {
+  const table = JSON.parse(readFileSync(join(root, "lang", file), "utf8"));
+  for (const [key, text] of Object.entries(table)) {
+    if (!MARKUP_TEXTS.includes(key)) { console.log(`FAILED ${file}: "${key}" is not a text the engine prints`); failed++; }
+    else if (!MARKUP_TEXT_SETTINGS.includes(key) && placeholders(key) !== placeholders(text)) {
+      console.log(`FAILED ${file}: "${key}" has other placeholders`); failed++;
+    }
+  }
+  const missing = MARKUP_TEXTS.filter((key) => !(key in table));
+  console.log(`ok     ${file}: ${Object.keys(table).length} texts, ${missing.length} of the engine's ${MARKUP_TEXTS.length} not given`
+    + (missing.length ? `: ${missing.map((t) => JSON.stringify(t)).join(", ")}` : ""));
+}
 console.log(failed ? `\n${failed} FAILED` : "\nPASSED");
 process.exit(failed ? 1 : 0);

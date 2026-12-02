@@ -466,6 +466,7 @@ class MainForm : Form {
         opening = Lang.T("page.opening"), openingCopy = Lang.T("page.openingCopy"), openingLabel = Lang.T("page.openingLabel"),
         openingProgress = Lang.T("page.openingProgress"),
         ribbon = Lang.Ribbon(),
+        markup = Lang.Markup(),    // (Export to PDF showing markup: Word's words in this language)
     });
 
     // ---- Settings

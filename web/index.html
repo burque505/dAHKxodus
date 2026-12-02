@@ -1660,6 +1660,8 @@ async function exportMarkup(id, layout, title) {
     const started = performance.now();
     const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, {
       reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
+      // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
+      ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
       title: title || "Document",
     });
     // (the fonts warning comes with every export in a browser: it cannot name the font files it used)
