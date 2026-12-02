@@ -34,7 +34,7 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   document or template, as Word's Organizer copies them in); Outline View (done: View >
   Outline and the Outlining tab: collapse and expand, Show Level, promote, demote and move with Word's Alt+Shift keys;
   Left and Right now cross paragraphs everywhere)
-- [ ] **8. Formats and parts:** left over from 7: a Styles pane (done: every style, with Modify, New and Update to
+- [x] **8. Formats and parts** (0.0.8.0): left over from 7: a Styles pane (done: every style, with Modify, New and Update to
   Match), Insert Caption and a table of figures (done: captions numbered by fields that Update Table renumbers); opening
   Word 97-2003 (.doc) and RTF files, converted to .docx inside dAHKxodus, with no Word or LibreOffice needed (done:
   .doc through DocSharp; RTF through AhkWord's own converter, with styles, comments, footnotes, tracked changes, shapes
