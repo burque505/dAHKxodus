@@ -123,8 +123,8 @@ public sealed class RibbonButtonsDialog : Form {
             item.SubItems[1].Text = m;
         };
         remove.Click += (s, e) => { if (Selected is { } item) list.Items.Remove(item); Enable(); };
-        up.Click += (s, e) => Move(-1);
-        down.Click += (s, e) => Move(1);
+        up.Click += (s, e) => MoveSelected(-1);
+        down.Click += (s, e) => MoveSelected(1);
         Enable();
     }
 
@@ -134,7 +134,8 @@ public sealed class RibbonButtonsDialog : Form {
 
     static ListViewItem Item(string macro, string label) => new([label, macro]) { Tag = macro };
 
-    void Move(int by) {
+    // The selected button up (-1) or down (1) the list. (Not "Move": that is Control's event of the name.)
+    void MoveSelected(int by) {
         if (Selected is not { } item) return;
         var at = item.Index + by;
         if (at < 0 || at >= list.Items.Count) return;
