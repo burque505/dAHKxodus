@@ -35,9 +35,10 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   Outline and the Outlining tab: collapse and expand, Show Level, promote, demote and move with Word's Alt+Shift keys;
   Left and Right now cross paragraphs everywhere)
 - [ ] **8. Formats and parts:** left over from 7: a Styles pane (done: every style, with Modify, New and Update to
-  Match), Insert Caption and a table of figures (done: captions numbered by fields that Update Table renumbers); RTF,
-  OpenDocument and .doc through a converter found on the computer (LibreOffice, Word or Pandoc); opening those
-  formats; templates (done); snippets (done: Insert > Snippets, kept as HTML or text, with hotkeys); mail merge
+  Match), Insert Caption and a table of figures (done: captions numbered by fields that Update Table renumbers); opening
+  Word 97-2003 (.doc) and RTF files, converted to .docx inside dAHKxodus, with no Word or LibreOffice needed (done:
+  .doc through DocSharp; RTF through AhkWord's own converter, with styles, comments, footnotes, tracked changes, shapes
+  and text boxes; the file stays as it was, and Save writes a .docx beside it); templates (done); snippets (done: Insert > Snippets, kept as HTML or text, with hotkeys); mail merge
   (done: a template's or document's fields filled from the Mail Merge dialog, saved records or a script; data
   sources from CSV, Excel, JSON, Access or a pasted list, a row at a time in the dialog, merged as one document, all
   rows in one, or a Word file or PDF per row); the Mailings tab (done: a Merge Fields pane to insert, format and edit
@@ -50,6 +51,9 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
 - [ ] **11. Compare and find commands:** Review > Compare two versions of a document, the differences shown as
   tracked changes (Docxodus's own comparison); Alt+Q and a search box on the title bar that open the command palette,
   as Word's search box does
+
+Not scheduled: OpenDocument (.odt), and saving to RTF or .doc, when a converter good enough turns up (none passed
+so far).
 
 Alongside every milestone: faster opening of long documents, and the fork kept level with Docxodus itself; in page
 view, laying out only the pages from an edit on (today an edit that overfills a page lays out the whole document
