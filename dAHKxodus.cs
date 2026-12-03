@@ -453,7 +453,7 @@ class MainForm : Form {
         palette = Lang.T("page.palette"), paletteTip = Lang.T("page.paletteTip"), palettePlaceholder = Lang.T("page.palettePlaceholder"),
         paletteOn = Lang.T("page.paletteOn"), paletteNotNow = Lang.T("page.paletteNotNow"), paletteFile = Lang.T("page.paletteFile"),
         paletteMacro = Lang.T("page.paletteMacro"), paletteTitleBar = Lang.T("page.paletteTitleBar"),
-        paletteStatusBar = Lang.T("page.paletteStatusBar"), paletteNone = Lang.T("page.paletteNone"),
+        paletteStatusBar = Lang.T("page.paletteStatusBar"), paletteNone = Lang.T("page.paletteNone"), search = Lang.T("page.search"),
         snippets = Lang.T("page.snippets"), snippetsTip = Lang.T("page.snippetsTip"), snippetSave = Lang.T("page.snippetSave"),
         compareGroup = Lang.T("page.compareGroup"), compare = Lang.T("page.compare"), compareTip = Lang.T("page.compareTip"),
         snippetSaveTip = Lang.T("page.snippetSaveTip"), snippetManage = Lang.T("page.snippetManage"),

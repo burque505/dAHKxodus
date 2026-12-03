@@ -11,7 +11,17 @@
   /* The Macros tab's list (as AhkWord's macros gallery): under its button, styled as the ribbon's File menu. */
   .dax-macromenu { position: fixed; }
   /* The command palette (Ctrl+Shift+P): a box at the top, over the editor, in the ribbon's colours. */
-  #app .dax-palette-button { padding: 0 6px; display: inline-flex; align-items: center; }
+  /* Its box in the title bar, Word's "Search (Alt+Q)": a field look, in the middle; a click (or Alt+Q) opens it. */
+  #app .dax-palette-button {
+    display: inline-flex; align-items: center; gap: 8px; flex: 0 1 300px; min-width: 120px; height: 26px; padding: 0 10px;
+    border: 1px solid var(--dxr-rule-strong, #cbd5e1); border-radius: 6px; background: var(--dxr-wash, #f1f5f9);
+    color: var(--dxr-muted, #475569); font: 13px var(--dxr-ui, "Segoe UI", sans-serif); cursor: text; white-space: nowrap;
+  }
+  #app .dax-palette-button:hover { border-color: var(--dxr-accent, #0f766e); background: var(--dxr-chrome, #fff); }
+  #app .dax-palette-button { justify-content: flex-start; text-align: left; }
+  #app .dax-palette-button svg { flex: none; margin: 0; }
+  #app .dax-palette-button .dax-search-text { flex: 1 1 auto; margin: 0; text-align: left; }
+  #app .dax-palette-button .dax-search-text { overflow: hidden; text-overflow: ellipsis; }
   /* A macro being recorded: a red mark with its steps in the title bar (a click stops it). */
   #app .dax-recmark { color: #dc2626; font-weight: 600; font-size: 12px; padding: 0 8px; background: #fef2f2; border-radius: 10px; }
   #app .dax-recmark[hidden] { display: none; }
@@ -1292,6 +1302,14 @@ async function paletteChecks() {
   const key = (target, k, mods = {}) => target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...mods }));
   caretAtStart();
   const block = document.activeElement;
+  // The title bar's search box, Word's "Search (Alt+Q)": there, saying so; Alt+Q opens the palette (Escape closes it).
+  const search = document.querySelector("#app .dxr-titlebar .dax-palette-button");
+  out.push(`search box ${search?.textContent === ui.search ? "ok" : `FAILED (${search?.textContent})`}`);
+  key(document.activeElement ?? window, "q", { altKey: true });
+  await frame();
+  out.push(`Alt+Q ${palette && document.activeElement === palette.input ? "ok" : "FAILED"}`);
+  if (palette) key(palette.input, "Escape");
+  await frame();
   key(document.activeElement ?? window, "P", { ctrlKey: true, shiftKey: true });
   await frame();
   const box = document.querySelector(".dax-palette");
@@ -1533,7 +1551,7 @@ const ui = {
   settings: "Settings", settingsTip: "dAHKxodus's settings (Ctrl+,)", close: "Close", closeTip: "Close dAHKxodus",
   ahk: "Insert legal date", ahkTip: "Ask AutoHotkey for today's date (LegalDate in dAHKxodus.ahk) and type it at the caret",
   macros: "Macros", macrosTip: "Run an AutoHotkey macro (the scripts in the macros folder; they drive the editor through Doc.ahk)",
-  palette: "Command palette", paletteTip: "Find any command, macro, style or recent document (Ctrl+Shift+P)",
+  palette: "Command palette", paletteTip: "Find any command, macro, style or recent document (Alt+Q, Ctrl+Shift+P)", search: "Search (Alt+Q)",
   palettePlaceholder: "Type a command, macro, style or document…", paletteOn: "on", paletteNotNow: "not now",
   paletteFile: "File", paletteMacro: "Macro", paletteTitleBar: "Title bar", paletteStatusBar: "Status bar", paletteNone: "Nothing matches",
   record: "Record macro", recordTip: "Record what you type and the commands you run as a new macro (Ctrl+Shift+R)",
@@ -1756,7 +1774,7 @@ function takenShortcuts() {
   for (const [keys, name] of [["Ctrl+Z", tr("Undo")], ["Ctrl+Y", tr("Redo")], ["Ctrl+A", tr("Select All")], ["Ctrl+C", tr("Copy")],
     ["Ctrl+X", ui.keyCut], ["Ctrl+V", tr("Paste")], ["Ctrl+S", tr("Save")], ["Ctrl+Shift+S", tr("Save As…")], ["F12", tr("Save As…")],
     ["Ctrl+N", tr("New")], ["Ctrl+O", tr("Open…")], ["Ctrl+P", ui.print ?? "Print…"], ["Ctrl+,", ui.settings],
-    ["Ctrl+Shift+P", ui.palette], ["Ctrl+Shift+R", ui.record], ["Alt+F", tr("File")], ["Ctrl+B", tr("Bold")],
+    ["Ctrl+Shift+P", ui.palette], ["Alt+Q", ui.palette], ["Ctrl+Shift+R", ui.record], ["Alt+F", tr("File")], ["Ctrl+B", tr("Bold")],
     ["Ctrl+I", tr("Italic")], ["Ctrl+U", tr("Underline")], ["Ctrl+F", tr("Find")], ["Ctrl+H", tr("Replace")],
     ["Ctrl+Shift+G", tr("Legal numbering (1., 1.1, 1.1.1)")], ["Ctrl+Shift+C", ui.keyCopyFormat],
     ["Ctrl+Shift+V", ui.keyPasteFormat], ["Ctrl+Alt+Shift+V", tr("Keep Text Only")], ["Shift+F3", tr("Change Case (Shift+F3 cycles)")],
@@ -1825,6 +1843,8 @@ function labelButtons() {
     b.title = ui.paletteTip;
     b.setAttribute("aria-label", ui.palette);
     if (b.classList.contains("dax-palettetab")) b.textContent = ui.palette;
+    const text = b.querySelector(".dax-search-text");
+    if (text) text.textContent = ui.search;
   }
   ribbon?.setFileMenu(hostFileMenu());
 }
@@ -1841,15 +1861,21 @@ function addAhkButton() {
   s.addEventListener("mousedown", (e) => e.preventDefault());    // (keep the document's selection)
   s.addEventListener("click", () => post({ type: "settingsRequest" }));
   save.after(s);
-  // The command palette: a magnifier beside the gear.
+  // The command palette: Word's search box, "Search (Alt+Q)", in the middle of the title bar (between two spacers).
   const p = document.createElement("button");
   p.type = "button";
-  p.className = "dxr-icon dax-palette-button";
-  p.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">'
-    + '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
+  p.className = "dax-palette-button";
+  p.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">'
+    + '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span class="dax-search-text"></span>';
+  p.querySelector(".dax-search-text").textContent = ui.search;
   p.addEventListener("mousedown", (e) => e.preventDefault());
   p.addEventListener("click", openPalette);
-  s.after(p);
+  const spacer = document.querySelector("#app .dxr-titlebar .dxr-spacer");
+  if (spacer) {
+    const before = document.createElement("span");
+    before.className = "dxr-spacer";
+    spacer.before(before, p);
+  } else s.after(p);
   // While a macro is being recorded: a red mark with the steps so far; a click stops.
   const rec = document.createElement("button");
   rec.type = "button";
@@ -2746,6 +2772,13 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   if (key === "p") openPalette(); else toggleRecording();
+}, true);
+// Alt+Q: Word's key for its search box, which the palette is.
+window.addEventListener("keydown", (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || (e.key ?? "").toLowerCase() !== "q") return;
+  e.preventDefault();
+  e.stopPropagation();
+  openPalette();
 }, true);
 
 // Keys a word processor has and the ribbon leaves to its host (the browser's own are off: dAHKxodus.cs). Ctrl+S and
