@@ -107,6 +107,10 @@ for i, a in A_Args {
 ; beforehand wins.
 if EnvGet("DOTNET_TieredPGO") = ""
     EnvSet("DOTNET_TieredPGO", "0")
+; Server GC: a long document's windows render on several engine sessions at once (EngineHost, dAHKxodus.cs), and with
+; the workstation GC those threads queue for memory (as vs\dAHKxodus.csproj, ServerGarbageCollection).
+if EnvGet("DOTNET_gcServer") = ""
+    EnvSet("DOTNET_gcServer", "1")
 try
     RunCSharpFile(A_ScriptDir "\dAHKxodus.cs", A_ScriptHwnd, A_ScriptDir, StartFile, MeasureOut)
 catch as e {

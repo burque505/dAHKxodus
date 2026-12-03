@@ -28,6 +28,10 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- dAHKxodus.ahk sets DOTNET_TieredPGO=0 for the same reason (see there): the engine's long opens run faster without it -->
     <TieredPGO>false</TieredPGO>
+    <!-- Server GC: a long document's windows render on several engine sessions at once while it opens (EngineHost,
+         rendering ahead); with the workstation GC those threads queued for memory and four sessions were only 2x one,
+         with server GC 3.7-5x. dAHKxodus.ahk sets DOTNET_gcServer=1 for the same reason. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DaxSources>$(MSBuildProjectDirectory)\..</DaxSources>

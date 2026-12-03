@@ -280,6 +280,7 @@ class MainForm : Form {
         var engine = Environment.GetEnvironmentVariable("DAHKXODUS_ENGINE");
         if (!string.IsNullOrEmpty(engine)) query.Add("engine=" + Uri.EscapeDataString(engine));
         if (Environment.GetEnvironmentVariable("DAHKXODUS_VERIFY") == "1") query.Add("verify=1");    // (both engines, compared)
+        if (Environment.GetEnvironmentVariable("DAHKXODUS_AHEAD") == "0") query.Add("ahead=0");    // (no rendering ahead, to compare)
         var (user, initials, from) = UserIdentity.Read();
         Log($"user \"{user}\"{(initials == "" ? "" : $" ({initials})")} from {from}; language {Lang.Code}");
         query.Add("user=" + Uri.EscapeDataString(user));
@@ -1262,7 +1263,7 @@ class MainForm : Form {
                     break;
                 case "opened":
                     if (newRequested) { newRequested = false; _ = RunHookAsync(HookEvent.NewDocument, ""); }
-                    Log($"opened {clock.ElapsedMilliseconds} ms (window {Environment.GetEnvironmentVariable("DAHKXODUS_WINDOW") ?? "default"}; open {Str("open")} ms: first window after {Str("firstWindow")} ms, longest frozen {Str("longestGap")} ms; first paint {Str("paint")} ms, {Str("blocks")} blocks)");
+                    Log($"opened {clock.ElapsedMilliseconds} ms (window {Environment.GetEnvironmentVariable("DAHKXODUS_WINDOW") ?? "default"}; open {Str("open")} ms: first window after {Str("firstWindow")} ms, first pages shown after {Str("preview")} ms, longest frozen {Str("longestGap")} ms; first paint {Str("paint")} ms, {Str("blocks")} blocks)");
                     if (recovering != null) RecoveredOpen();
                     if (measureOut != "" && !measureStarted) { measureStarted = true; Send(new { type = "measure" }); }
                     DocumentReady(true);
@@ -2697,26 +2698,189 @@ static class Macros {
 // the page; each call blocks the page's script until it returns, as a WASM call does). Manifest() lists the bridge
 // methods and their types; Call(method, argsJson) runs one (DocxodusNative.NativeSessionBridge has the wire forms).
 // A result that is null, or an exception, comes back as text starting with a NUL character: "\0null", "\0error:...".
-// WebView2 calls it on the window's thread, one call at a time, which is what the engine's sessions require.
+// WebView2 calls it on the window's thread, one call at a time. A session takes one caller at a time, so every call
+// into the page's sessions, from any window or from the rendering ahead below, holds engineLock.
+//
+// Rendering ahead (PrefetchRanges): a long document opens window by window (editor.ts mountWindowed); once the first
+// window is in, the page names the rest, and they are rendered in the background while the page places the ones before.
+// The page's own RenderEditorRangeHtml call for a window then waits for that result instead of rendering it again.
+// Only reads (Render*, List*, Get*) leave what is rendered ahead standing: any other call (an edit, a save, closing the
+// session) cancels what has not been used, so nothing stale is ever handed out.
+//
+// Helper sessions: a large document's windows render on several sessions at once. Right after the page opens one
+// (OpenSession), helpers open in the background from the same bytes and settings; each is used only if its render plan
+// is the page's session's to the byte, and only by its own thread, so it needs no lock. The engine renders a window the
+// same in any of them (the anchors come from the content); the helpers' renders are byte-identical (tested on Skee99,
+// 3,806 paragraphs). With server GC (vs\dAHKxodus.csproj) four sessions render about 4-5x as fast as one. Any call that
+// is not a read closes the helpers: a helper opened from the file no longer matches an edited session.
 [ComVisible(true)]
 [ClassInterface(ClassInterfaceType.AutoDual)]
 public class EngineHost {
+    static readonly object engineLock = new();
     readonly Dictionary<string, (int n, double ms)> stats = new();
+    // (the page's thread only; the background tasks complete the sources)
+    readonly Dictionary<string, TaskCompletionSource<string>> ahead = new();
+    CancellationTokenSource? aheadCancel;
+    long aheadTicks, aheadCount, helpersUsed, helpersRefused;
+    // The helpers opened for the page's last session, until a PrefetchRanges takes them (the page's thread only).
+    HelperBatch? helpers;
+
+    // Helper sessions being opened for one session. Whoever claims the batch first closes it in the end: a
+    // PrefetchRanges (State 1: its workers close each when done), or a call that is not a read or the 60 s timer
+    // (State 2: closed as soon as they are open).
+    sealed class HelperBatch(int main, Task<int[]> opened) {
+        public readonly int Main = main;
+        public readonly Task<int[]> Opened = opened;
+        int state;
+        public bool Claim() => Interlocked.CompareExchange(ref state, 1, 0) == 0;
+        public void Drop() {
+            if (Interlocked.CompareExchange(ref state, 2, 0) == 0)
+                Opened.ContinueWith(t => CloseHelpers(t.Result), TaskScheduler.Default);
+        }
+    }
+
+    const string RangeMethod = "DocxSessionBridge.RenderEditorRangeHtml";
+    // Helpers only for a document whose OpenSession arguments are this long (base64: a .docx of about 220 KB): a
+    // shorter one opens in a few windows, and the helpers would cost more than they save.
+    const int HelperMinArgsLength = 300_000;
+    // Half the logical processors less one, up to three (8: three helpers; 4: one; 2: none): the page's thread and
+    // WebView2's renderer need theirs. (On an i5-3470, 4 cores, two helpers made Skee99 open in 15-16 s and its first
+    // pages show after 3.4-4.2 s; one helper, 12.1 s and 2.6 s.) Once two helpers are at work, the page's own session
+    // renders no more windows in the background, so its lock stays free for the page's calls; with one, it keeps
+    // rendering (the page's GetVersion and ListComments then waited about 1.5 s on that i5, still the faster way).
+    static readonly int HelperCount = Math.Clamp(Environment.ProcessorCount / 2 - 1, 0, 3);
+
+    static string Raw(string method, string argsJson) =>
+        DocxodusNative.NativeSessionBridge.Call(method, argsJson) ?? "\0null";
+    static string Args(params object[] a) => System.Text.Json.JsonSerializer.Serialize(a);
 
     public string Manifest() => DocxodusNative.NativeSessionBridge.Manifest();
 
     public string Call(string method, string argsJson) {
         var t = Stopwatch.GetTimestamp();
+        var name = method.Substring(method.IndexOf('.') + 1);
         try {
-            return DocxodusNative.NativeSessionBridge.Call(method, argsJson) ?? "\0null";
+            if (method == RangeMethod && ahead.Count > 0 && TakeAhead(argsJson) is { } early) {
+                name += " (ahead)";
+                return early;
+            }
+            if (!(name.StartsWith("Render") || name.StartsWith("List") || name.StartsWith("Get"))) {
+                CancelAhead();
+                DropHelpers();
+            }
+            string result;
+            lock (engineLock) result = Raw(method, argsJson);
+            if (name == "OpenSession" && HelperCount > 0 && argsJson.Length >= HelperMinArgsLength
+                && int.TryParse(result, out var handle) && handle > 0)
+                StartHelpers(handle, argsJson);
+            return result;
         } catch (Exception ex) {
             MainForm.Log($"engine: {method} failed: {ex}");
             return "\0error:" + ex.GetType().Name + ": " + ex.Message;
         } finally {
-            var name = method.Substring(method.IndexOf('.') + 1);
             stats.TryGetValue(name, out var s);
             stats[name] = (s.n + 1, s.ms + Stopwatch.GetElapsedTime(t).TotalMilliseconds);
         }
+    }
+
+    void StartHelpers(int main, string openArgs) {
+        var batch = helpers = new HelperBatch(main, Task.Run(() => {
+            var opened = new int[HelperCount];
+            Parallel.For(0, HelperCount, i => {
+                try { opened[i] = int.TryParse(Raw("DocxSessionBridge.OpenSession", openArgs), out var h) ? h : 0; } catch { }
+            });
+            return opened.Where(h => h > 0).ToArray();
+        }));
+        // Helpers the page never asks for (a document that fits a few windows) do not stay open.
+        Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => batch.Drop(), TaskScheduler.Default);
+    }
+
+    // Close the helpers no PrefetchRanges has taken (those it took close when their windows are done or cancelled).
+    void DropHelpers() {
+        helpers?.Drop();
+        helpers = null;
+    }
+
+    static void CloseHelpers(IEnumerable<int> helpers) {
+        foreach (var h in helpers) try { Raw("DocxSessionBridge.CloseSession", Args(h)); } catch { }
+    }
+
+    // The page's PrefetchEditorRanges(handle, windowsJson, optionsJson): windowsJson is an array of the anchor-id JSON
+    // strings the later RenderEditorRangeHtml calls will pass, in the order they will come.
+    public void PrefetchRanges(int handle, string windowsJson, string optionsJson) {
+        CancelAhead();
+        var windows = System.Text.Json.JsonSerializer.Deserialize<string[]>(windowsJson) ?? [];
+        var cancel = aheadCancel = new CancellationTokenSource();
+        var work = new List<(string ids, TaskCompletionSource<string> done)>();
+        foreach (var ids in windows) {
+            var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ahead[AheadKey(handle, ids, optionsJson)] = done;
+            work.Add((ids, done));
+        }
+        int next = -1, helping = 0;
+        // One worker per session, all taking the windows in order from one queue; the page's session (locked) only
+        // until two helpers are at work.
+        void Work(int session, bool locked) {
+            for (int i; !(locked && Volatile.Read(ref helping) >= 2) && (i = Interlocked.Increment(ref next)) < work.Count;) {
+                var (ids, done) = work[i];
+                if (cancel.IsCancellationRequested) { done.TrySetCanceled(); continue; }
+                try {
+                    var t = Stopwatch.GetTimestamp();
+                    string result;
+                    if (locked) lock (engineLock) result = Raw(RangeMethod, Args(session, ids, optionsJson));
+                    else result = Raw(RangeMethod, Args(session, ids, optionsJson));
+                    Interlocked.Add(ref aheadTicks, Stopwatch.GetTimestamp() - t);
+                    Interlocked.Increment(ref aheadCount);
+                    done.TrySetResult(result);
+                } catch (Exception ex) {
+                    // (the page's own call renders that window again, and reports the error if it recurs)
+                    done.TrySetException(ex);
+                }
+            }
+        }
+        Task.Run(() => Work(handle, true));
+        // The helpers opened for this session join in as they are ready; from here on they are this prefetch's to close.
+        if (helpers is { } batch && batch.Main == handle && batch.Claim()) {
+            helpers = null;
+            var mainPlan = new Lazy<string>(() => { lock (engineLock) return Raw("DocxSessionBridge.ListRenderedBlocks", Args(handle, true)); });
+            batch.Opened.ContinueWith(t => {
+                foreach (var h in t.Result) Task.Run(() => {
+                    try {
+                        if (cancel.IsCancellationRequested) return;
+                        if (Raw("DocxSessionBridge.ListRenderedBlocks", Args(h, true)) != mainPlan.Value) {
+                            Interlocked.Increment(ref helpersRefused);
+                            return;
+                        }
+                        Interlocked.Increment(ref helpersUsed);
+                        Interlocked.Increment(ref helping);
+                        Work(h, false);
+                    } catch { } finally {
+                        CloseHelpers([h]);
+                    }
+                });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    static string AheadKey(int handle, string ids, string options) => $"{handle}\n{ids}\n{options}";
+
+    // The window rendered ahead for these arguments (waiting for it if it is still being rendered), or null: then the
+    // call renders it itself.
+    string? TakeAhead(string argsJson) {
+        using var args = System.Text.Json.JsonDocument.Parse(argsJson);
+        var a = args.RootElement;
+        if (a.GetArrayLength() < 3 || a[0].ValueKind != System.Text.Json.JsonValueKind.Number) return null;
+        var key = AheadKey(a[0].GetInt32(), a[1].GetString() ?? "", a[2].GetString() ?? "");
+        if (!ahead.Remove(key, out var done)) return null;
+        try { done.Task.Wait(); } catch { return null; }
+        return done.Task.Result;
+    }
+
+    void CancelAhead() {
+        aheadCancel?.Cancel();
+        aheadCancel = null;
+        foreach (var done in ahead.Values) done.TrySetCanceled();
+        ahead.Clear();
     }
 
     // A pasted picture the page cannot read itself (paste-html.ts, resolvePasteImage): Word's clipboard HTML names its
@@ -2765,7 +2929,12 @@ public class EngineHost {
         var total = stats.Values.Sum(s => s.ms);
         var top = stats.OrderByDescending(kv => kv.Value.ms).Take(6).Select(kv => $"{kv.Key} {kv.Value.n}x {kv.Value.ms:0} ms").ToList();
         stats.Clear();
-        return $"engine {total:0} ms; " + string.Join("; ", top);
+        var aheadText = "";
+        if (Interlocked.Exchange(ref aheadCount, 0) is var n and > 0)
+            aheadText = $"; rendered ahead: {n} windows, {Stopwatch.GetElapsedTime(0, Interlocked.Exchange(ref aheadTicks, 0)).TotalMilliseconds:0} ms of rendering"
+                + $" on the page's session and {Interlocked.Exchange(ref helpersUsed, 0)} helpers"
+                + (Interlocked.Exchange(ref helpersRefused, 0) is var refused and > 0 ? $" ({refused} helpers refused: plan differs)" : "");
+        return $"engine {total:0} ms; " + string.Join("; ", top) + aheadText;
     }
 }
 

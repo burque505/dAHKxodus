@@ -203,6 +203,8 @@ let docName = "untitled.docx";
 // Paragraphs per window: each window is one engine call with a fixed cost (~55 ms at Docxodus's default of 24, which
 // made a 9,500-paragraph document take 23 s instead of 4). ?window=N overrides it (DAHKXODUS_WINDOW in the host).
 const WINDOW_SIZE = Number(new URLSearchParams(location.search).get("window")) || 400;
+// The first window is small: about the first pages, in front of the reader soonest (a window of 400 took 0.7 s on an i7-3770).
+const FIRST_WINDOW = Math.min(WINDOW_SIZE, 40);
 async function openBytes(bytes, name) {
   docName = name;
   const loader = ribbon.loader;
@@ -220,15 +222,19 @@ async function openBytes(bytes, name) {
     bridge[k] = (...a) => { const s = performance.now(); try { return originals[k](...a); } finally { const c = calls[k] ??= { n: 0, ms: 0 }; c.n++; c.ms += performance.now() - s; } };
   }
   const t = performance.now();
-  let firstWindow = 0;
+  let firstWindow = 0, previewAt = 0;
   openInContinuousView();
+  // The document's start shows (read-only) after the first window — in page view its first pages: the loading screen goes, and the status
+  // bar tells how far the rest has got until the whole document is laid out and editable.
+  const progressText = (mounted, total) => ui.openingProgress.replace("{0}", mounted.toLocaleString()).replace("{1}", total.toLocaleString());
   await ribbon.openAsync(bytes, name, {
-    windowSize: WINDOW_SIZE,
+    windowSize: WINDOW_SIZE, firstWindowSize: FIRST_WINDOW,
     onProgress: (mounted, total) => {
       if (!firstWindow) firstWindow = performance.now() - t;
-      loader.progress(40 + Math.round(55 * mounted / Math.max(total, 1)),
-        ui.openingProgress.replace("{0}", mounted.toLocaleString()).replace("{1}", total.toLocaleString()));
+      if (previewAt) ribbon.setStatus(mounted < total ? ui.openingPages.replace("{0}", () => progressText(mounted, total)) : ui.openingLayout);
+      else loader.progress(40 + Math.round(55 * mounted / Math.max(total, 1)), progressText(mounted, total));
     },
+    onPreview: () => { previewAt = performance.now() - t; loader.done(); },
   });
   const opened = performance.now();
   watching = false;
@@ -243,7 +249,7 @@ async function openBytes(bytes, name) {
   await frame();
   const painted = performance.now();
   const blocks = document.querySelectorAll("#app [data-anchor]").length;
-  return { open: ms(opened - t), firstWindow: ms(firstWindow), longestGap: ms(longestGap), paint: ms(painted - opened), blocks };
+  return { open: ms(opened - t), firstWindow: ms(firstWindow), preview: ms(previewAt), longestGap: ms(longestGap), paint: ms(painted - opened), blocks };
 }
 
 // Insert AHK's answer at the caret, as typing would (the editor commits it like any other input).
@@ -1567,7 +1573,7 @@ const ui = {
   keyDocEnd: "End of document", keyPrevPage: "Previous page", keyNextPage: "Next page",
   // (the loading screen while a document opens: openBytes)
   opening: "Opening {0}", openingCopy: "Reading the document and laying out its paragraphs.", openingLabel: "Reading document",
-  openingProgress: "{0} of {1} paragraphs",
+  openingProgress: "{0} of {1} paragraphs", openingPages: "Opening (read-only until done): {0}", openingLayout: "Laying out all pages…",
   hooks: "Event hooks…", hooksTip: "Macros that run by themselves when something happens: a document opened or saved, a PDF exported, the window closing",
   snippets: "Snippets", snippetsTip: "Insert a piece of a document you kept: a letterhead, a clause, a signature block",
   snippetSave: "Save Selection as Snippet…", snippetSaveTip: "Keep what is selected, with its formatting, to insert again from this list",
@@ -2941,6 +2947,16 @@ const wasmExports = getWasmExports();
 const params = new URLSearchParams(location.search);
 let nativeBridge = params.get("engine") === "wasm" ? null : nativeSessionBridge();
 if (nativeBridge && params.get("verify") === "1") nativeBridge = verifyingBridge(nativeBridge, wasmExports.DocxSessionBridge);
+// A long document's later windows are rendered ahead by the host, on another thread, while the page places the ones
+// before (EngineHost.PrefetchRanges; ?ahead=0, DAHKXODUS_AHEAD=0, turns it off to compare). Not with ?verify=1: the WASM
+// twin has no such call.
+if (nativeBridge && params.get("verify") !== "1" && params.get("ahead") !== "0") {
+  const engine = host.hostObjects.sync.engine;
+  nativeBridge.PrefetchEditorRanges = (handle, windowsJson, optionsJson) => {
+    try { engine.PrefetchRanges(handle, windowsJson, optionsJson); }
+    catch (err) { post({ type: "log", text: "rendering ahead unavailable: " + (err?.message ?? err) }); delete nativeBridge.PrefetchEditorRanges; }
+  };
+}
 const engineKind = nativeBridge ? (nativeBridge.verifyReport ? "native, verified against WASM" : "native") : "wasm";
 ribbon.setExports(nativeBridge ? { ...wasmExports, DocxSessionBridge: nativeBridge } : wasmExports);
 ribbon.loader.stage(1);
