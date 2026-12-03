@@ -18,6 +18,8 @@
 #load "host\Merge.cs"
 #load "host\MergeData.cs"
 #load "host\MergeDialog.cs"
+#load "host\Compare.cs"
+#load "host\CompareDialog.cs"
 #load "host\Recovery.cs"
 #load "host\Formats.cs"
 #load "host\Import.cs"
@@ -144,6 +146,8 @@ class MainForm : Form {
     // An older format's file the document was converted from (host\Import.cs: a .doc), while it is not saved yet:
     // it names the document (report.doc -> report.docx) and Save As starts in its folder. "" for anything else.
     string importedFrom = "";
+    // A new document's own name until it is saved (Review > Compare's "Compare Result 1.docx"); "" for untitled.
+    string newName = "";
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
     // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
     // "Author". sentUser: the name the page has now, so it is sent again only when that changes.
@@ -303,6 +307,7 @@ class MainForm : Form {
 
     string DocName => current != "" ? Path.GetFileName(current)
         : importedFrom != "" ? Path.ChangeExtension(Path.GetFileName(importedFrom), ".docx")
+        : newName != "" ? newName
         : newMacro ? Path.ChangeExtension(Untitled, ".docm") : Untitled;
 
     // "*report.docx - dAHKxodus": the star while the document has changes not saved.
@@ -450,6 +455,7 @@ class MainForm : Form {
         paletteMacro = Lang.T("page.paletteMacro"), paletteTitleBar = Lang.T("page.paletteTitleBar"),
         paletteStatusBar = Lang.T("page.paletteStatusBar"), paletteNone = Lang.T("page.paletteNone"),
         snippets = Lang.T("page.snippets"), snippetsTip = Lang.T("page.snippetsTip"), snippetSave = Lang.T("page.snippetSave"),
+        compareGroup = Lang.T("page.compareGroup"), compare = Lang.T("page.compare"), compareTip = Lang.T("page.compareTip"),
         snippetSaveTip = Lang.T("page.snippetSaveTip"), snippetManage = Lang.T("page.snippetManage"),
         snippetManageTip = Lang.T("page.snippetManageTip"), snippetNone = Lang.T("page.snippetNone"), paletteSnippet = Lang.T("page.paletteSnippet"),
         record = Lang.T("page.record"), recordTip = Lang.T("page.recordTip"), recordStop = Lang.T("page.recordStop"),
@@ -542,9 +548,11 @@ class MainForm : Form {
     // dialog: "Without merging" keeps the fields); values given (a script's): filled with those, no dialog.
     bool OpenFile(string path, bool quiet = false, bool asNew = false, Dictionary<string, string>? values = null, bool askMerge = true) {
         byte[] bytes;
+        string? resultName = null;
         try {
             bytes = File.ReadAllBytes(path);
             if (MergedFiles.Remove(path)) { askMerge = false; try { File.Delete(path); } catch (IOException) { } }
+            ResultNames.Remove(path, out resultName);
         } catch (Exception ex) {
             Log($"open {path} failed: {ex.Message}");
             if (measureOut == "" && !quiet) MessageBox.Show(this, Lang.T("file.openFailed", path, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -582,6 +590,7 @@ class MainForm : Form {
             // (a converted file is not the document's file: the document has none until it is saved as .docx)
             current = asNew || imported ? "" : Path.GetFullPath(path);
             importedFrom = imported ? Path.GetFullPath(path) : "";
+            newName = asNew ? resultName ?? "" : "";
             importNotice = imported;
             privacy = Privacy.Removes(bytes);
             newMacro =asNew && Path.GetExtension(path).ToLowerInvariant() is ".dotm" or ".docm";
@@ -592,7 +601,8 @@ class MainForm : Form {
             // (Recent keeps the old file itself: opening it from there converts it again)
             if (measureOut == "" && !asNew) { RecentFiles.Add(Path.GetFullPath(path)); Everywhere(w => w.SendRecent()); }
             Log($"open {Path.GetFileName(path)}{(asNew ? " as a new document" : "")} ({bytes.Length:N0} bytes) at {clock.ElapsedMilliseconds} ms");
-            Send(new { type = "open", name = asNew || imported ? DocName : Path.GetFileName(path), b64 = Convert.ToBase64String(bytes) });
+            Send(new { type = "open", name = asNew || imported ? DocName : Path.GetFileName(path), b64 = Convert.ToBase64String(bytes),
+                showMarkup = asNew && resultName != null });
         }
     }
 
@@ -835,6 +845,56 @@ class MainForm : Form {
         NewFromTemplate(temp);
     }
 
+    // ---- Review > Compare (host\Compare.cs, host\CompareDialog.cs)
+
+    // Comparison results on their way to a window: the temp file (in MergedFiles too) and the name the new document has.
+    static readonly Dictionary<string, string> ResultNames = new(StringComparer.OrdinalIgnoreCase);
+    static int compareCount;
+
+    // Review > Compare...: two versions compared, the differences as tracked changes in a new document ("Compare
+    // Result 1"), in a new window, as in Word; the documents compared stay as they are. This document, if one of them,
+    // is compared as the editor has it now, unsaved changes included.
+    async void CompareDocuments() {
+        if (asking) return;
+        string originalPath, revisedPath, author;
+        CompareOptions options;
+        asking = true;
+        try {
+            using var dlg = new CompareDialog(DocName, current, UserIdentity.Read().Name);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            (originalPath, revisedPath, author, options) = (dlg.Original, dlg.Revised, dlg.Author, dlg.Options);
+        } finally { asking = false; }
+        string Name(string path) => path == "" ? DocName : Path.GetFileName(path);
+        byte[]? result;
+        try {
+            var mine = originalPath == "" || revisedPath == "" ? await SnapshotAsync() : null;
+            if ((originalPath == "" || revisedPath == "") && mine == null) { Log("compare: no snapshot of this document"); return; }
+            SendStatus(Lang.T("compare.working", Name(originalPath), Name(revisedPath)));
+            var clock = Stopwatch.StartNew();
+            result = await Task.Run(() => Compare.Run(originalPath == "" ? mine! : Compare.Read(originalPath),
+                revisedPath == "" ? mine! : Compare.Read(revisedPath), author, options));
+            Log($"compare: {Name(originalPath)} with {Name(revisedPath)} by \"{author}\" ({options}) in {clock.ElapsedMilliseconds} ms, {result.Length:N0} bytes");
+        } catch (Exception ex) {
+            var why = ex is Import.ImportException ie ? Lang.T(ie.Key, ie.Detail) : ex.Message;
+            Log("compare failed: " + ex);
+            SendStatus("");
+            MessageBox.Show(this, Lang.T("compare.failed", why), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        var name = Lang.T("compare.resultName", ++compareCount);
+        OpenResult(result, name);
+        SendStatus(Lang.T("compare.done", Name(originalPath), Name(revisedPath), name));
+    }
+
+    // A comparison's result as a new document named name, in a new window.
+    MainForm OpenResult(byte[] bytes, string name) {
+        var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-compare-{Guid.NewGuid():N}.docx");
+        File.WriteAllBytes(temp, bytes);
+        MergedFiles.Add(temp);
+        ResultNames[temp] = name;
+        return OpenWindow("", this, template: temp);
+    }
+
     // New (Ctrl+N, File > New): a new window, as in Word, unless this one holds only an untouched new document. It
     // starts from the template in Settings ("New documents start from"), if one is set and still there.
     void NewDocument() {
@@ -864,7 +924,7 @@ class MainForm : Form {
 
     void StartBlank() {
         newRequested = true;    // (the page's blankOpened then runs the NewDocument hook)
-        current = importedFrom = "";
+        current = importedFrom = newName = "";
         newMacro = false;
         dirty = recovered = false;
         ClearRecovery();
@@ -1178,6 +1238,9 @@ class MainForm : Form {
                     if (importNotice) { importNotice = false; Send(new { type = "notice", text = Lang.T("import.converted", Path.GetFileName(importedFrom)) }); }
                     SendUser();
                     break;
+                case "compareRequest":    // Review > Compare... (the dialog runs its own loop: not inside the page's message)
+                    BeginInvoke(CompareDocuments);
+                    break;
                 case "mailings":    // Mailings > Start Mail Merge..., Select Recipients..., Finish & Merge...
                     switch (Str("command")) {
                         case "recipients": BeginInvoke(SelectRecipients); break;
@@ -1200,7 +1263,7 @@ class MainForm : Form {
                     documentWait?.TrySetResult(false);
                     documentWait = null;
                     if (!scriptOpen) MessageBox.Show(this, Lang.T("file.openFailed", DocName, Str("error")), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    current = importedFrom = "";
+                    current = importedFrom = newName = "";
                     importNotice = false;
                     UpdateTitle();
                     Send(new { type = "blank", name = Untitled });

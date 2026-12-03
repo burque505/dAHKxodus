@@ -1555,6 +1555,8 @@ const ui = {
   snippetSave: "Save Selection as Snippet…", snippetSaveTip: "Keep what is selected, with its formatting, to insert again from this list",
   snippetManage: "Manage Snippets…", snippetManageTip: "Insert, rename or delete your snippets; open their folder",
   snippetNone: "(no snippets yet)", paletteSnippet: "Snippet",
+  compareGroup: "Compare", compare: "⇄ Compare…",
+  compareTip: "Compare two versions of a document: the differences show as tracked changes in a new document",
 };
 // The ribbon's text in the user's language: its own (lang\<code>.ribbon.json, from the host; {} is English), and the
 // help line under it, which the host gives whole (a sentence translated word by word would read badly). Again after
@@ -1810,6 +1812,10 @@ function labelButtons() {
   renderUserButtons();
   const hooks = document.querySelector(".dax-hooksbutton");
   if (hooks) { hooks.textContent = ui.hooks; hooks.title = ui.hooksTip; }
+  const compareLabel = document.querySelector(".dax-comparegroup .dxr-glabel");
+  if (compareLabel) compareLabel.textContent = ui.compareGroup;
+  const compareButton = document.querySelector(".dax-comparebutton");
+  if (compareButton) { compareButton.textContent = ui.compare; compareButton.title = ui.compareTip; }
   const snippetLabel = document.querySelector(".dax-snippetgroup .dxr-glabel");
   if (snippetLabel) snippetLabel.textContent = ui.snippets;
   const snippetButton = document.querySelector(".dax-snippetbutton");
@@ -1854,6 +1860,7 @@ function addAhkButton() {
   p.after(rec);
   addMacrosTab();
   addSnippetsGroup();
+  addCompareGroup();
   labelButtons();
 }
 
@@ -1975,6 +1982,21 @@ function saveSnippet() {
   try { html = ribbon.exec("selectedHtml") ?? ""; text = ribbon.exec("selectedText") ?? ""; } catch { }
   post({ type: "saveSnippetRequest", html, text });
 }
+// --- Review > Compare (the host's: its dialog picks the documents, host\Compare.cs compares them, and the result
+// opens as a new document in a new window).
+function addCompareGroup() {
+  const reviewPanel = document.querySelector('#app .dxr .dxr-panel[data-panel="review"]');
+  if (!reviewPanel || reviewPanel.querySelector(".dax-comparegroup")) return;
+  const group = document.createElement("div");
+  group.className = "dxr-group dax-comparegroup";
+  group.innerHTML = '<span class="dxr-glabel"></span><div class="dxr-row">'
+    + '<button type="button" class="dax-comparebutton"></button></div>';
+  reviewPanel.append(group);
+  const button = group.querySelector(".dax-comparebutton");
+  button.addEventListener("mousedown", (e) => e.preventDefault());
+  button.addEventListener("click", () => post({ type: "compareRequest" }));
+}
+
 function addSnippetsGroup() {
   const root = document.querySelector("#app .dxr");
   const insertPanel = root?.querySelector('.dxr-panel[data-panel="insert"]');
@@ -2551,6 +2573,8 @@ host?.addEventListener("message", async (e) => {
       catch (err) { ribbon.loader.done(); post({ type: "openFailed", error: String(err?.message ?? err) }); return; }
       addAhkButton();
       applyView(savedView); caretAtStart(); relabel();
+      // (Review > Compare's result: its tracked changes are what it is for, so it shows them, as Word opens one)
+      if (m.showMarkup) { try { ribbon.exec("showMarkup", { on: true }); } catch { } }
       reportView();
       post({ type: "opened", ...r });
     } else if (m.type === "blank") {
@@ -2802,6 +2826,9 @@ ribbon = mountRibbon("#app", {
   // opens in continuous view, and applyView switches to page view once it is in, as the user's click would.)
   ...(who.get("user") ? { commentAuthor: who.get("user"), revisionAuthor: who.get("user"), commentInitials: who.get("initials") ?? "" } : {}),
   typingUndo: "word",    // Undo takes typing back a word at a time, as in Word (the engine answers natively, in ms)
+  // Review > Markup starts at All markup, as Word opens a document: its tracked changes show (No markup hides them,
+  // until the user chooses it; the choice then holds for every document this window opens).
+  showRevisions: true,
   // List levels > Also for new documents: the host keeps them ([Lists] Defaults) for every window and document.
   onListDefaults: (levels) => post({ type: "listDefaults", levels: JSON.stringify(levels) }),
   // Show/Hide ¶ (the button, Ctrl+Shift+8, a script): kept with the view.
