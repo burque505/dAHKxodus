@@ -47,7 +47,7 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   (done: cells, rows, columns and whole tables, the ⊞ handle and Table Layout > Select); Export to PDF showing markup
   (done: tracked changes and comments, in balloons as Word prints them or listed after the text)
 - [x] **9. Spanish** (0.0.9.0): the whole program, the ribbon included (done: menus, dialogs, ribbon, status bar, loading screen, hotkey names, and PDFs showing markup worded as Spanish Word prints them; the installer too)
-- [ ] **10. Text boxes:** editing in them, then inserting and moving them
+- [x] **10. Text boxes** (0.0.10.0): editing in them, then inserting and moving them (done: typing, Enter and Backspace inside a box; Insert > Text Box; Esc selects a box, Delete removes it; its border drags it in page view, handles size it; the Shape Format tab: fill, outline, weight, wrap, inner margins, text alignment, size, resize to fit text; scripts through Doc.TextBox and Doc.TextBoxFormat)
 - [ ] **11. Compare and find commands:** Review > Compare two versions of a document, the differences shown as
   tracked changes (Docxodus's own comparison); Alt+Q and a search box on the title bar that open the command palette,
   as Word's search box does
