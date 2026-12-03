@@ -83,6 +83,23 @@ try {
     Loop 3    ; (the clipboard's paste, the picture's, the HTML's: the text's is undone already)
         Doc.Undo()
     Check("pastes undone", Doc.Text == before, Doc.Text)
+
+    ; Text boxes: insert one (the caret goes in), format it (AutoHotkey's true/false are 1/0, and the editor takes
+    ; them), wrap it, select it, delete it.
+    Doc.TextBox("In a box", 150)
+    tb := Doc.SelectedTextBox
+    Check("textBox", IsObject(tb) && tb.widthPoints = 150 && tb.selected = false, IsObject(tb) ? tb.id : "no box")
+    Doc.TextBoxFormat({autoFit: false, heightPoints: 48, fillColor: "none", lineColor: "C00000", verticalAnchor: "center"})
+    tb := Doc.SelectedTextBox
+    Check("textBoxFormat", tb.autoFit = false && tb.heightPoints = 48 && tb.fillColor = "none" && tb.lineColor = "C00000"
+        && tb.verticalAnchor = "center", tb.autoFit " " tb.heightPoints " " tb.fillColor " " tb.lineColor " " tb.verticalAnchor)
+    Doc.TextBoxWrap("topAndBottom")
+    Check("textBoxWrap", Doc.SelectedTextBox.wrap = "topAndBottom", Doc.SelectedTextBox.wrap)
+    Doc.SelectTextBox()
+    Check("selectTextBox", Doc.SelectedTextBox.selected = true)
+    Doc.DeleteTextBox()
+    Check("deleteTextBox", Doc.SelectedTextBox = "" && Doc.Text == before, Doc.Text)
+    Check("textBoxWrap without a box refused", ErrorCode(() => Doc.TextBoxWrap("square")) = "refused")
     Check("unknown command (here)", ErrorCode(() => Doc.NoSuchCommand()) = "unknown_command")
     Check("unknown command (editor)", ErrorCode(() => Doc.Exec("noSuchCommand")) = "unknown_command")
     Check("bad arguments", ErrorCode(() => Doc.FontSize("big")) = "bad_arguments")

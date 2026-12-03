@@ -11,6 +11,8 @@
 ;   MsgBox Doc.Text                       ; queries read as properties (or Doc.Text())
 ;   Doc.Save("C:\Letters\letter.docx")    ; the program's own: Open, New, Save, ExportPdf, Close, SetStatus, ...
 ;   Doc.ExportPdf("C:\Letters\letter.pdf", "balloons")    ; showing markup: comments in balloons ("endnotes": after the text)
+;   Doc.TextBox("Note", 150)              ; a text box at the caret, 150 pt wide; the caret goes into it
+;   Doc.TextBoxFormat({fillColor: "FFF2CC", autoFit: false, heightPoints: 60})    ; Shape Format; Doc.SelectedTextBox reads it
 ;
 ;   Doc.On("Saved", (e) => ToolTip("Saved " e.Path))    ; react to an event
 ;   Doc.Off("Saved")                                    ; stop (Doc.Off() stops all)
