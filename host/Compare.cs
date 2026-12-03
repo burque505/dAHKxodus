@@ -7,13 +7,20 @@ using Docxodus;
 public sealed record CompareOptions(bool Moves = true, bool Formatting = true, bool CaseChanges = true, bool Tables = true,
     bool HeadersFooters = true);
 
+// What a comparison found, counted as Word's Reviewing Pane counts them: a move once (its two ends are one change).
+public sealed record CompareCounts(int Insertions, int Deletions, int Moves, int Formatting) {
+    public int Total => Insertions + Deletions + Moves + Formatting;
+}
+
 public static class Compare {
     // The redlined document: what changed from original to revised, as insertions, deletions, moves and formatting
-    // changes by author, dated now.
-    public static byte[] Run(byte[] original, byte[] revised, string author, CompareOptions options) {
+    // changes by author, dated now; and how many of each. One comparison serves both (DocxDiff.CreateComparison),
+    // with the inputs' own tracked changes accepted first, as DocxCompare (and Word's Compare) does.
+    public static (byte[] Result, CompareCounts Counts) Run(byte[] original, byte[] revised, string author, CompareOptions options) {
         var settings = new DocxDiffSettings {
             AuthorForRevisions = author,
             Deterministic = false,
+            PreAcceptInputRevisions = true,
             DetectMoves = options.Moves,
             TrackBlockFormatChanges = options.Formatting,
             TrackNumberingChanges = options.Formatting,
@@ -21,8 +28,13 @@ public static class Compare {
             TrackCellInsertionsAndDeletions = options.Tables,
             CompareHeadersFooters = options.HeadersFooters,
         };
-        return DocxCompare.Compare(new WmlDocument("original.docx", original), new WmlDocument("revised.docx", revised), settings)
-            .DocumentByteArray;
+        var comparison = DocxDiff.CreateComparison(new WmlDocument("original.docx", original), new WmlDocument("revised.docx", revised), settings);
+        var revisions = comparison.GetRevisions();
+        int Count(DocxDiffRevisionType type) => revisions.Count(r => r.Type == type);
+        var counts = new CompareCounts(Count(DocxDiffRevisionType.Inserted), Count(DocxDiffRevisionType.Deleted),
+            revisions.Where(r => r.Type == DocxDiffRevisionType.Moved).Select(r => r.MoveGroupId).Distinct().Count(),
+            Count(DocxDiffRevisionType.FormatChanged));
+        return (comparison.ToRedline().DocumentByteArray, counts);
     }
 
     // A file to compare, as a .docx: an older format converted (host\Import.cs), a template as a document. Throws

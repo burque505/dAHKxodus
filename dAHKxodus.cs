@@ -852,28 +852,21 @@ class MainForm : Form {
     static int compareCount;
 
     // Review > Compare...: two versions compared, the differences as tracked changes in a new document ("Compare
-    // Result 1"), in a new window, as in Word; the documents compared stay as they are. This document, if one of them,
-    // is compared as the editor has it now, unsaved changes included.
+    // Result 1"), in a new window, as in Word; the documents compared stay as they are (CompareAndOpenAsync). A notice
+    // on the status bar says how many changes of each kind; none: the user is told, and no window opens.
     async void CompareDocuments() {
         if (asking) return;
         string originalPath, revisedPath, author;
         CompareOptions options;
         asking = true;
         try {
-            using var dlg = new CompareDialog(DocName, current, UserIdentity.Read().Name);
+            using var dlg = new CompareDialog(DocName, current, Changed, UserIdentity.Read().Name);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             (originalPath, revisedPath, author, options) = (dlg.Original, dlg.Revised, dlg.Author, dlg.Options);
         } finally { asking = false; }
-        string Name(string path) => path == "" ? DocName : Path.GetFileName(path);
-        byte[]? result;
+        CompareCounts counts;
         try {
-            var mine = originalPath == "" || revisedPath == "" ? await SnapshotAsync() : null;
-            if ((originalPath == "" || revisedPath == "") && mine == null) { Log("compare: no snapshot of this document"); return; }
-            SendStatus(Lang.T("compare.working", Name(originalPath), Name(revisedPath)));
-            var clock = Stopwatch.StartNew();
-            result = await Task.Run(() => Compare.Run(originalPath == "" ? mine! : Compare.Read(originalPath),
-                revisedPath == "" ? mine! : Compare.Read(revisedPath), author, options));
-            Log($"compare: {Name(originalPath)} with {Name(revisedPath)} by \"{author}\" ({options}) in {clock.ElapsedMilliseconds} ms, {result.Length:N0} bytes");
+            (counts, _) = await CompareAndOpenAsync(originalPath, revisedPath, author, options);
         } catch (Exception ex) {
             var why = ex is Import.ImportException ie ? Lang.T(ie.Key, ie.Detail) : ex.Message;
             Log("compare failed: " + ex);
@@ -881,10 +874,49 @@ class MainForm : Form {
             MessageBox.Show(this, Lang.T("compare.failed", why), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
-        var name = Lang.T("compare.resultName", ++compareCount);
-        OpenResult(result, name);
-        SendStatus(Lang.T("compare.done", Name(originalPath), Name(revisedPath), name));
+        if (counts.Total == 0)
+            MessageBox.Show(this, Lang.T("compare.none", CompareName(originalPath), CompareName(revisedPath)), Lang.T("compare.title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
+
+    string CompareName(string path) => path == "" ? DocName : Path.GetFileName(path);
+
+    // The comparison (Review > Compare's and Doc.Compare's): original against revised ("" = this document, as the
+    // editor has it now), the result opened in a new window, a notice in this window and the result's with the counts.
+    // No differences: no window (null). Throws what reading or comparing throws.
+    async Task<(CompareCounts Counts, MainForm? Window)> CompareAndOpenAsync(string originalPath, string revisedPath, string author, CompareOptions options) {
+        var original = await CompareInput(originalPath) ?? throw new InvalidOperationException(Lang.T("compare.noSnapshot"));
+        var revised = await CompareInput(revisedPath) ?? throw new InvalidOperationException(Lang.T("compare.noSnapshot"));
+        SendStatus(Lang.T("compare.working", CompareName(originalPath), CompareName(revisedPath)));
+        var clock = Stopwatch.StartNew();
+        var (result, counts) = await Task.Run(() => Compare.Run(original, revised, author, options));
+        Log($"compare: {CompareName(originalPath)} ({original.Length:N0} bytes) with {CompareName(revisedPath)} ({revised.Length:N0} bytes) by \"{author}\" ({options}) in {clock.ElapsedMilliseconds} ms, {result.Length:N0} bytes, {counts}");
+        SendStatus("");
+        if (counts.Total == 0) return (counts, null);
+        var name = Lang.T("compare.resultName", ++compareCount);
+        var done = Lang.T("compare.done", CompareName(originalPath), CompareName(revisedPath), CountsText(counts), name);
+        // (a notice on the status bar, by the word count: the title bar's status line gives way to the editor's own;
+        // the result's once its document is in, which ends the loading screen's)
+        Send(new { type = "notice", text = done });
+        var window = OpenResult(result, name);
+        if (await window.firstDocument.Task && !window.IsDisposed) window.Send(new { type = "notice", text = done });
+        return (counts, window);
+    }
+
+    // A document to compare: "" this one, as the editor has it; a file open in another window, as that window has it;
+    // any other file read (converted if older: host\Compare.cs), this window's own file included: "This document"
+    // against its own file compares the unsaved changes with the version saved. Null when a window does not answer.
+    async Task<byte[]?> CompareInput(string path) {
+        if (path == "") return await SnapshotAsync();
+        var open = Windows.FirstOrDefault(w => w != this && !w.IsDisposed && string.Equals(w.current, path, StringComparison.OrdinalIgnoreCase));
+        if (open != null) return await open.SnapshotAsync();
+        return await Task.Run(() => Compare.Read(path));
+    }
+
+    // "3 insertions, 1 deletion, 2 formatting changes": the kinds found, in the user's language.
+    static string CountsText(CompareCounts c) => string.Join(", ", new[] {
+        (c.Insertions, "compare.insertion", "compare.insertions"), (c.Deletions, "compare.deletion", "compare.deletions"),
+        (c.Moves, "compare.move", "compare.moves_"), (c.Formatting, "compare.format", "compare.formats"),
+    }.Where(k => k.Item1 > 0).Select(k => Lang.T(k.Item1 == 1 ? k.Item2 : k.Item3, k.Item1)));
 
     // A comparison's result as a new document named name, in a new window.
     MainForm OpenResult(byte[] bytes, string name) {
@@ -1892,6 +1924,7 @@ class MainForm : Form {
         ("print", "file", "Show the print dialog.", [], null),
         ("close", "file", "Close this window (asks to save a changed document); dAHKxodus ends with its last window.", [], null),
         ("newWindow", "file", "Open a new window, with path or a new document. Set Doc.Window to the answer to send Doc calls there.", ["path?"], "the new window (its handle)"),
+        ("compare", "review", "Review > Compare: original against revised, the differences as tracked changes in a new document (\"Compare Result 1\") in a new window. Each is a file, or \"\" for this document as it is now (unsaved changes included); revised left out is this document. A file open in another window is compared as that window has it. author: the name the changes carry (Review > Compare's last, else yours). The Compare dialog's last choice of which changes to show is used.", ["original", "revised?", "author?"], "{insertions, deletions, moves, formatting, total, window}: window is the result's (its handle), 0 when there were no differences (no window opens)"),
         ("setView", "view", "Page view (paginated true) or continuous (false), and the zoom: \"width\" (page width), \"page\" (one page) or a scale (1 = 100%). Either may be left out.", ["paginated?", "zoom?"], null),
         ("view", "query", "The view: {paginated, zoom} (zoom: a scale, \"width\" or \"page\").", [], "object"),
         ("setStatus", "program", "Show a line on the status bar.", ["text"], null),
@@ -2067,6 +2100,26 @@ class MainForm : Form {
                 if (ready != window.firstDocument.Task || !window.firstDocument.Task.Result)
                     throw new ScriptError("error", "newWindow: the new window did not get its document");
                 return Ok((long)window.Handle);
+            }
+            case "compare": {
+                NotAsking();
+                string FileArg(string key) {
+                    var value = OptArg(key) ?? "";
+                    if (value == "") return "";
+                    var full = Path.GetFullPath(value);
+                    if (!File.Exists(full)) throw new ScriptError("refused", $"compare: there is no file {full}");
+                    return full;
+                }
+                var originalFile = FileArg("original");
+                var revisedFile = FileArg("revised");
+                if (originalFile == revisedFile) throw new ScriptError("bad_arguments", "compare: original and revised are the same document");
+                var author = OptArg("author") is { Length: > 0 } a ? a
+                    : Settings.Get("Compare", "Author") is { Length: > 0 } last ? last : UserIdentity.Read().Name;
+                var (counts, result) = await CompareAndOpenAsync(originalFile, revisedFile, author, CompareDialog.SavedOptions());
+                return Ok(new JsonObject {
+                    ["insertions"] = counts.Insertions, ["deletions"] = counts.Deletions, ["moves"] = counts.Moves,
+                    ["formatting"] = counts.Formatting, ["total"] = counts.Total, ["window"] = (long)(result?.Handle ?? IntPtr.Zero),
+                });
             }
             case "setView": {
                 var v = new JsonObject();

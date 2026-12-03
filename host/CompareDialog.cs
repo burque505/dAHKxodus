@@ -13,16 +13,23 @@ public sealed class CompareDialog : Form {
         tables = new() { AutoSize = true }, headers = new() { AutoSize = true };
     // The documents the lists offer: "" = this document, else a file's full path (both lists hold the same ones).
     readonly List<string> paths = new();
-    readonly string thisName;
+    readonly string thisName, thisPath;
 
     public string Original => Pick(original);
     public string Revised => Pick(revised);
     public string Author => author.Text.Trim() is { Length: > 0 } a ? a : author.PlaceholderText;
     public CompareOptions Options => new(moves.Checked, formatting.Checked, caseChanges.Checked, tables.Checked, headers.Checked);
 
-    // thisName: the open document's name; thisPath: its file ("" for a new one), left out of the recent files.
-    public CompareDialog(string thisName, string thisPath, string defaultAuthor) {
+    // The changes to show as the dialog last left them (all, until it was used): Doc.Compare's.
+    public static CompareOptions SavedOptions() => new(Settings.GetBool("Compare", "Moves", true),
+        Settings.GetBool("Compare", "Formatting", true), Settings.GetBool("Compare", "CaseChanges", true),
+        Settings.GetBool("Compare", "Tables", true), Settings.GetBool("Compare", "HeadersFooters", true));
+
+    // thisName: the open document's name; thisPath: its file ("" for a new one). changed: it has unsaved changes; its
+    // file is then offered too, "as last saved" (this document against it: the changes not saved yet).
+    public CompareDialog(string thisName, string thisPath, bool changed, string defaultAuthor) {
         this.thisName = thisName;
+        this.thisPath = thisPath;
         Text = Lang.T("compare.title");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
@@ -36,10 +43,13 @@ public sealed class CompareDialog : Form {
 
         // As Word: this document is the revised one, compared with the file it was last (the first recent other file).
         Add("");
+        var own = changed && thisPath != "" && File.Exists(thisPath);
+        if (own) Add(thisPath);
         foreach (var p in RecentFiles.List())
             if (!string.Equals(p, thisPath, StringComparison.OrdinalIgnoreCase) && File.Exists(p)) Add(p);
         revised.SelectedIndex = 0;
-        original.SelectedIndex = paths.Count > 1 ? 1 : -1;
+        var firstOther = own ? 2 : 1;
+        original.SelectedIndex = paths.Count > firstOther ? firstOther : -1;
 
         author.PlaceholderText = defaultAuthor;
         author.Text = Settings.Get("Compare", "Author");
@@ -127,7 +137,9 @@ public sealed class CompareDialog : Form {
     // A document in both lists; its index.
     int Add(string path) {
         paths.Add(path);
-        var label = path == "" ? Lang.T("compare.thisDocument", thisName) : $"{Path.GetFileName(path)}  ({Path.GetDirectoryName(path)})";
+        var label = path == "" ? Lang.T("compare.thisDocument", thisName)
+            : string.Equals(path, thisPath, StringComparison.OrdinalIgnoreCase) ? Lang.T("compare.lastSaved", Path.GetFileName(path))
+            : $"{Path.GetFileName(path)}  ({Path.GetDirectoryName(path)})";
         original.Items.Add(label);
         revised.Items.Add(label);
         return paths.Count - 1;

@@ -116,6 +116,25 @@ try {
     try FileDelete(path)
     Check("save", Doc.Save(path) = true && FileExist(path) && Doc.Path = Doc_FullPath(path) && Doc.Modified = false, Doc.Path)
     Check("open", Doc.Open(path) = true && InStr(Doc.Text, "Hello from Doc.ahk") = 1 && Doc.Name = "measure-doc.docx", Doc.Name)
+    ; Review > Compare from a script: the document as saved against itself (no differences, no window), then with a
+    ; sentence typed and not saved (this document, as it is now, against its file: one insertion at least, in a new
+    ; window whose document has the tracked change).
+    r := Doc.Compare(path)
+    Check("compare unchanged", r.total = 0 && r.window = 0, r.total " " r.window)
+    Doc.MoveCaret("documentEnd")
+    Doc.InsertText("`nA sentence typed for the comparison.")
+    r := Doc.Compare(path)
+    Check("compare unsaved edits", r.insertions >= 1 && r.window != 0, r.insertions " ins, " r.deletions " del, " r.formatting " fmt, window " r.window)
+    if r.window {
+        home := Doc.Window
+        Doc.Window := r.window
+        Check("compare result window", InStr(Doc.Name, "Compare Result") = 1 && InStr(Doc.Text, "A sentence typed for the comparison."),
+            Doc.Name)
+        Doc.Close()
+        Doc.Window := home
+        Sleep(500)
+    }
+    Doc.Undo()
     pdf := A_ScriptDir "\..\logs\measure-doc.pdf"
     try FileDelete(pdf)
     Check("exportPdf", Doc.ExportPdf(pdf) = true && FileExist(pdf))
