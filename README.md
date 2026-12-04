@@ -10,8 +10,8 @@ dAHKxodus is the successor of [AhkWord](https://github.com/burque505/AhkWord). I
 
 Download from the [0.0.12.0 installer preview](https://github.com/burque505/dAHKxodus/releases/tag/installer-0.0.12.0):
 
-- **Light** (`dAHKxodus-0.0.12.0-light-setup.exe`, 24 MB): uses the AutoHotkey v2 and the .NET 10 Desktop Runtime already on your computer; Setup offers to get them if it doesn't find them.
-- **Full** (`dAHKxodus-0.0.12.0-setup.exe`, 57 MB): everything inside, nothing else to install.
+- **Light** (`dAHKxodus-0.0.12.0-light-setup.exe`, 26 MB): uses the AutoHotkey v2 and the .NET 10 Desktop Runtime already on your computer; Setup offers to get them if it doesn't find them.
+- **Full** (`dAHKxodus-0.0.12.0-setup.exe`, 59 MB): everything inside, nothing else to install.
 - **Portable** (`...-portable.zip`, either edition): unzip and run `dAHKxodus.exe`; nothing is installed.
 
 Both install for your Windows user only, without administrator rights. They aren't signed yet, so Windows warns about them; the release notes say what to do.
