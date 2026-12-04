@@ -94,7 +94,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.1";
+    public const string Version = "0.0.12.2";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -153,6 +153,7 @@ class MainForm : Form {
     string importedFrom = "";
     // A new document's own name until it is saved (Review > Compare's "Compare Result 1.docx"); "" for untitled.
     string newName = "";
+    bool fromFile;  // the document came from a file (a template, a merge, a Compare result): not an untouched blank
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
     // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
     // "Author". sentUser: the name the page has now, so it is sent again only when that changes.
@@ -598,6 +599,7 @@ class MainForm : Form {
             current = asNew || imported ? "" : Path.GetFullPath(path);
             importedFrom = imported ? Path.GetFullPath(path) : "";
             newName = asNew ? resultName ?? "" : "";
+            fromFile = true;
             importNotice = imported;
             privacy = Privacy.Removes(bytes);
             newMacro =asNew && Path.GetExtension(path).ToLowerInvariant() is ".dotm" or ".docm";
@@ -980,7 +982,7 @@ class MainForm : Form {
 
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
-        current = importedFrom = newName = "";
+        current = importedFrom = newName = ""; fromFile = false;
         newMacro = false;
         dirty = recovered = false;
         ClearRecovery();
@@ -1019,7 +1021,7 @@ class MainForm : Form {
 
     // Only a new document nobody has typed in yet: New and Open use this window instead of opening another. (A converted
     // .doc/.rtf/.odt and a Compare result have no file either, but they are documents: Close Document closes them.)
-    bool Untouched => current == "" && importedFrom == "" && newName == "" && !Changed && !asking && pageReady && recovering == null;
+    bool Untouched => current == "" && importedFrom == "" && newName == "" && !fromFile && !Changed && !asking && pageReady && recovering == null;
 
     // ---- Several windows
 
@@ -1320,7 +1322,7 @@ class MainForm : Form {
                     documentWait?.TrySetResult(false);
                     documentWait = null;
                     if (!scriptOpen) MessageBox.Show(this, Lang.T("file.openFailed", DocName, Str("error")), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    current = importedFrom = newName = "";
+                    current = importedFrom = newName = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
                     Send(new { type = "blank", name = Untitled });
