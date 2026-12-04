@@ -221,23 +221,41 @@ async function openBytes(bytes, name) {
     originals[k] = bridge[k];
     bridge[k] = (...a) => { const s = performance.now(); try { return originals[k](...a); } finally { const c = calls[k] ??= { n: 0, ms: 0 }; c.n++; c.ms += performance.now() - s; } };
   }
+  // (Profiling: the editor's own phases, as docx:* performance measures, summed per phase below.)
+  globalThis.docxodusTiming = true;
+  performance.clearMeasures();
   const t = performance.now();
   let firstWindow = 0, previewAt = 0;
   openInContinuousView();
   // The document's start shows (read-only) after the first window — in page view its first pages: the loading screen goes, and the status
   // bar tells how far the rest has got until the whole document is laid out and editable.
   const progressText = (mounted, total) => ui.openingProgress.replace("{0}", mounted.toLocaleString()).replace("{1}", total.toLocaleString());
-  await ribbon.openAsync(bytes, name, {
-    windowSize: WINDOW_SIZE, firstWindowSize: FIRST_WINDOW,
+  // The view the document will be shown in (applyView, after the open) set up front where it can be: Show/Hide ¶ and
+  // Page Width or One Page laid out with the pages, not as a second layout of the whole document after them (~2 s of
+  // a 440-page document's open on an i5-3470).
+  if (savedView.marks != null) ribbon.setShowFormattingMarks(savedView.marks);
+  const fit = savedView.zoom === "width" || savedView.zoom === "page" ? savedView.zoom : undefined;
+  try { await ribbon.openAsync(bytes, name, {
+    windowSize: WINDOW_SIZE, firstWindowSize: FIRST_WINDOW, fit,
     onProgress: (mounted, total) => {
       if (!firstWindow) firstWindow = performance.now() - t;
       if (previewAt) ribbon.setStatus(mounted < total ? ui.openingPages.replace("{0}", () => progressText(mounted, total)) : ui.openingLayout);
       else loader.progress(40 + Math.round(55 * mounted / Math.max(total, 1)), progressText(mounted, total));
     },
     onPreview: () => { previewAt = performance.now() - t; loader.done(); },
-  });
+  }); } finally { globalThis.docxodusTiming = false; }
   const opened = performance.now();
   watching = false;
+  const phases = {};
+  for (const m of performance.getEntriesByType("measure")) {
+    if (!m.name.startsWith("docx:")) continue;
+    const p = phases[m.name.slice(5)] ??= { n: 0, ms: 0 };
+    p.n++; p.ms += m.duration;
+  }
+  performance.clearMeasures();
+  // (in the order they first ran; a phase run more than once shows its count)
+  const phaseList = Object.entries(phases).map(([k, p]) => `${k} ${p.n > 1 ? `${p.n}x ` : ""}${ms(p.ms)}`);
+  if (phaseList.length) post({ type: "log", text: `open phases (ms): ${phaseList.join("; ")}` });
   if (bridge) {
     Object.assign(bridge, originals);
     const engine = Object.values(calls).reduce((s, c) => s + c.ms, 0);
@@ -1555,6 +1573,7 @@ async function unchangedChecks() {
 // The host's labels for the AutoHotkey button and its File menu commands, in the user's language (its "ui" message).
 const ui = {
   settings: "Settings", settingsTip: "dAHKxodus's settings (Ctrl+,)", close: "Close", closeTip: "Close dAHKxodus",
+  closeDocument: "Close Document", closeDocumentTip: "Close the document and keep the window, with a new blank document (Ctrl+W)",
   ahk: "Insert legal date", ahkTip: "Ask AutoHotkey for today's date (LegalDate in dAHKxodus.ahk) and type it at the caret",
   macros: "Macros", macrosTip: "Run an AutoHotkey macro (the scripts in the macros folder; they drive the editor through Doc.ahk)",
   palette: "Command palette", paletteTip: "Find any command, macro, style or recent document (Alt+Q, Ctrl+Shift+P)", search: "Search (Alt+Q)",
@@ -1709,7 +1728,8 @@ const hostFileMenu = () => [
   { id: "pdf", label: ui.pdf ?? "Export to PDF…", title: ui.pdfTip ?? "" },
   { id: "copy", label: ui.copy ?? "Save a Copy As…", title: ui.copyTip ?? "" },
   { id: "settings", label: ui.settings, title: ui.settingsTip, shortcut: "Ctrl+,", separatorBefore: true },
-  { id: "close", label: ui.close, title: ui.closeTip, separatorBefore: true },
+  { id: "closeDocument", label: ui.closeDocument, title: ui.closeDocumentTip, shortcut: "Ctrl+W", separatorBefore: true },
+  { id: "close", label: ui.close, title: ui.closeTip },
 ];
 // The macros on the Macros tab: an AutoHotkey function (class Bridge in dAHKxodus.ahk) whose answer is typed at the
 // caret, then the scripts in the macros folders (the host lists them each time the list opens: "macros"), which
@@ -1779,7 +1799,7 @@ function takenShortcuts() {
   const taken = paletteItems().filter((i) => i.keys && !i.key.startsWith("m:") && !i.key.startsWith("sn:")).map((i) => ({ keys: i.keys, name: i.name }));
   for (const [keys, name] of [["Ctrl+Z", tr("Undo")], ["Ctrl+Y", tr("Redo")], ["Ctrl+A", tr("Select All")], ["Ctrl+C", tr("Copy")],
     ["Ctrl+X", ui.keyCut], ["Ctrl+V", tr("Paste")], ["Ctrl+S", tr("Save")], ["Ctrl+Shift+S", tr("Save As…")], ["F12", tr("Save As…")],
-    ["Ctrl+N", tr("New")], ["Ctrl+O", tr("Open…")], ["Ctrl+P", ui.print ?? "Print…"], ["Ctrl+,", ui.settings],
+    ["Ctrl+N", tr("New")], ["Ctrl+O", tr("Open…")], ["Ctrl+P", ui.print ?? "Print…"], ["Ctrl+,", ui.settings], ["Ctrl+W", ui.closeDocument],
     ["Ctrl+Shift+P", ui.palette], ["Alt+Q", ui.palette], ["Ctrl+Shift+R", ui.record], ["Alt+F", tr("File")], ["Ctrl+B", tr("Bold")],
     ["Ctrl+I", tr("Italic")], ["Ctrl+U", tr("Underline")], ["Ctrl+F", tr("Find")], ["Ctrl+H", tr("Replace")],
     ["Ctrl+Shift+G", tr("Legal numbering (1., 1.1, 1.1.1)")], ["Ctrl+Shift+C", ui.keyCopyFormat],
@@ -2805,6 +2825,7 @@ window.addEventListener("keydown", (e) => {
   else if (ctrl && !e.shiftKey && key === "o") message = "openRequest";
   else if (ctrl && !e.shiftKey && key === ",") message = "settingsRequest";
   else if (ctrl && !e.shiftKey && key === "p") message = "printRequest";
+  else if (ctrl && !e.shiftKey && key === "w") message = "closeDocumentRequest";
   else if (ctrl && !e.shiftKey && key === "s") { e.preventDefault(); ribbon?.download(); return; }
   if (!message) return;
   e.preventDefault();
@@ -2911,7 +2932,7 @@ ribbon = mountRibbon("#app", {
     else if (id === "pdf") recordLine("; " + ui.recordSkipped.replace("{0}", ui.pdf ?? "Export to PDF"));
     else if (id === "copy") recordLine("; " + ui.recordSkipped.replace("{0}", ui.copy ?? "Save a Copy As"));
     // (Export to PDF says whether the document has markup: only then does the host ask how to print it)
-    post({ type: { settings: "settingsRequest", close: "closeRequest", print: "printRequest", pdf: "pdfRequest", copy: "copyRequest" }[id] ?? "fileMenu", id,
+    post({ type: { settings: "settingsRequest", close: "closeRequest", closeDocument: "closeDocumentRequest", print: "printRequest", pdf: "pdfRequest", copy: "copyRequest" }[id] ?? "fileMenu", id,
       ...(id === "pdf" ? markupCounts() : {}) });
   },
   onOpen: () => ribbon && addAhkButton(),

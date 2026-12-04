@@ -446,6 +446,7 @@ class MainForm : Form {
         type = "ui", units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
         ahk = Lang.T("page.ahk"), ahkTip = Lang.T("page.ahkTip"), macros = Lang.T("page.macros"), macrosTip = Lang.T("page.macrosTip"),
         close = Lang.T("page.close"), closeTip = Lang.T("page.closeTip"), hint = Lang.T("page.hint"),
+        closeDocument = Lang.T("page.closeDocument"), closeDocumentTip = Lang.T("page.closeDocumentTip"),
         print = Lang.T("page.print"), printTip = Lang.T("page.printTip"), pdf = Lang.T("page.pdf"), pdfTip = Lang.T("page.pdfTip"),
         copy = Lang.T("page.copy"), copyTip = Lang.T("page.copyTip"),
         newTemplate = Lang.T("page.newTemplate"), newTemplateTip = Lang.T("page.newTemplateTip"),
@@ -955,8 +956,22 @@ class MainForm : Form {
         if (chosen != null) NewFromTemplate(chosen);
     }
 
-    void StartBlank() {
-        newRequested = true;    // (the page's blankOpened then runs the NewDocument hook)
+    // File > Close Document (Ctrl+W, Word's Close): the document goes, the window stays, with a new blank document in
+    // it. As closing the window: the Closing hook first, then a changed document is offered for saving (Cancel keeps
+    // it). True when it went. A window with only an untouched new document has nothing to close.
+    async Task<bool> CloseDocumentAsync() {
+        if (closingHook || asking || !pageReady) return false;
+        if (Untouched) return true;
+        closingHook = true;
+        try { await RunHookAsync(HookEvent.Closing, current); } finally { closingHook = false; }
+        if (!await CanDiscard()) return false;
+        Log("document closed: " + (current != "" ? Path.GetFileName(current) : DocName));
+        StartBlank(newDocumentHook: false);
+        return true;
+    }
+
+    void StartBlank(bool newDocumentHook = true) {
+        newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
         current = importedFrom = newName = "";
         newMacro = false;
         dirty = recovered = false;
@@ -989,7 +1004,8 @@ class MainForm : Form {
         if (Templates.IsTemplate(full) && !editTemplate) { NewFromTemplate(full); return; }
         var open = Windows.FirstOrDefault(w => string.Equals(w.current, full, StringComparison.OrdinalIgnoreCase)
             || string.Equals(w.importedFrom, full, StringComparison.OrdinalIgnoreCase));
-        if (open != null) { open.BringForward(); return; }
+        // (already open: that window, saying so; in this one nothing else would show that the Open was taken)
+        if (open != null) { open.BringForward(); open.Send(new { type = "notice", text = Lang.T("file.alreadyOpen", Path.GetFileName(full)) }); return; }
         if (Untouched) OpenFile(full);
         else OpenWindow(full, this, editTemplate: true);
     }
@@ -1356,6 +1372,9 @@ class MainForm : Form {
                     break;
                 case "closeRequest":    // File > Close: as the window's own close (asks to save a changed document)
                     BeginInvoke(Close);
+                    break;
+                case "closeDocumentRequest":    // File > Close Document (Ctrl+W)
+                    BeginInvoke(() => _ = CloseDocumentAsync());
                     break;
                 case "settingsRequest":
                     BeginInvoke(ShowSettings);    // (not inside the page's message: the dialog runs its own loop)
@@ -1923,6 +1942,7 @@ class MainForm : Form {
         ("exportPdf", "file", "Write the document's pages as a PDF. markup \"balloons\" prints it showing markup as Word does (tracked changes marked, comments in balloons beside each page, a comment cut short there printed in full after the last page); \"endnotes\" lists the comments after the text instead. Without it, the pages as the page view shows them.", ["path", "markup?"], "true once written"),
         ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown) or .txt (plain text). The document stays as it is.", ["path"], "true once written"),
         ("print", "file", "Show the print dialog.", [], null),
+        ("closeDocument", "file", "Close the document (asks to save a changed one) and keep the window, with a new blank document.", [], "true when it closed; false when the user chose Cancel"),
         ("close", "file", "Close this window (asks to save a changed document); dAHKxodus ends with its last window.", [], null),
         ("newWindow", "file", "Open a new window, with path or a new document. Set Doc.Window to the answer to send Doc calls there.", ["path?"], "the new window (its handle)"),
         ("compare", "review", "Review > Compare: original against revised, the differences as tracked changes in a new document (\"Compare Result 1\") in a new window. Each is a file, or \"\" for this document as it is now (unsaved changes included); revised left out is this document. A file open in another window is compared as that window has it. author: the name the changes carry (Review > Compare's last, else yours). The Compare dialog's last choice of which changes to show is used.", ["original", "revised?", "author?"], "{insertions, deletions, moves, formatting, total, window}: window is the result's (its handle), 0 when there were no differences (no window opens)"),
@@ -2093,6 +2113,9 @@ class MainForm : Form {
             case "close":
                 BeginInvoke(Close);    // (after this answer)
                 return Ok(null);
+            case "closeDocument":
+                NotAsking();
+                return Ok(await CloseDocumentAsync());
             case "newWindow": {
                 var file = OptArg("path") is { Length: > 0 } np ? Path.GetFullPath(np) : "";
                 if (file != "" && !File.Exists(file)) throw new ScriptError("refused", $"newWindow: there is no file {file}");
