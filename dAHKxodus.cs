@@ -2773,6 +2773,11 @@ public class EngineHost {
     // rendering (the page's GetVersion and ListComments then waited about 1.5 s on that i5, still the faster way).
     static readonly int HelperCount = Math.Clamp(Environment.ProcessorCount / 2 - 1, 0, 3);
 
+    // Calls that take no lock: GetVersion reads one field of the session (a long; the session registry is a
+    // ConcurrentDictionary), which only an edit changes, and edits come from the page's thread, as GetVersion does.
+    // Behind the lock it waited for the window being rendered ahead: 0.7-1 s of Skee99's open on an i5-3470.
+    static readonly HashSet<string> Lockless = ["DocxSessionBridge.GetVersion"];
+
     static string Raw(string method, string argsJson) =>
         DocxodusNative.NativeSessionBridge.Call(method, argsJson) ?? "\0null";
     static string Args(params object[] a) => System.Text.Json.JsonSerializer.Serialize(a);
@@ -2792,7 +2797,8 @@ public class EngineHost {
                 DropHelpers();
             }
             string result;
-            lock (engineLock) result = Raw(method, argsJson);
+            if (Lockless.Contains(method)) result = Raw(method, argsJson);
+            else lock (engineLock) result = Raw(method, argsJson);
             if (name == "OpenSession" && HelperCount > 0 && argsJson.Length >= HelperMinArgsLength
                 && int.TryParse(result, out var handle) && handle > 0)
                 StartHelpers(handle, argsJson);
