@@ -94,7 +94,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.0";
+    public const string Version = "0.0.12.1";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -1017,8 +1017,9 @@ class MainForm : Form {
         else OpenWindow(full, this, editTemplate: true);
     }
 
-    // Only a new document nobody has typed in yet: New and Open use this window instead of opening another.
-    bool Untouched => current == "" && !Changed && !asking && pageReady && recovering == null;
+    // Only a new document nobody has typed in yet: New and Open use this window instead of opening another. (A converted
+    // .doc/.rtf/.odt and a Compare result have no file either, but they are documents: Close Document closes them.)
+    bool Untouched => current == "" && importedFrom == "" && newName == "" && !Changed && !asking && pageReady && recovering == null;
 
     // ---- Several windows
 
