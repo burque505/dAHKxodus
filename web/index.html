@@ -86,8 +86,8 @@
 // before replacing or closing it (window.dax.isDirty()).
 // The loading overlay stays up from the start until the document is in, and a long document mounts window by window
 // (ribbon.openAsync), so the overlay keeps moving and shows how far the mount has got.
-// The editing session runs in the host, natively in .NET (nativeSessionBridge): the page's WASM engine starts too but
-// serves only the rarely used rest of its exports. ?engine=wasm runs the session in the page; ?verify=1 runs it in both.
+// The editing session runs in the host, natively in .NET (nativeSessionBridge). The page's WASM engine starts only when
+// asked: ?engine=wasm runs the session in the page; ?verify=1 runs it in both (the no-WASM installers leave it out).
 const tPage = performance.now();
 const { mountRibbon, initialize, getWasmExports, parseHeadlineCaseLists, DEFAULT_HEADLINE_CASE_TEXT } = await import("./node_modules/docxodus/dist/embed.bundle.js");
 const tImported = performance.now();
@@ -2961,13 +2961,28 @@ window.dax = {
   commands: () => ribbon.commands().map((c) => ({ ...c, order: Object.keys(c.args) })),
 };
 ribbon.loader.stage(0);
-// The WASM runtime still starts (~200 ms): the session bridge is the host's, but the rest of the exports (the
-// converter the editor falls back to, comparison) stay the page's own. ?engine=wasm keeps the session here too.
-await initialize(new URL("./node_modules/docxodus/dist/wasm/", location.href).href);
-const wasmExports = getWasmExports();
+// The page's WASM runtime (~200 ms, a second .NET in memory) starts only for ?engine=wasm or ?verify=1, or when the host
+// has no engine. Without it, the editor's one other export, the converter it falls back to when a session render
+// fails, is a stub that says so (and logs it): the host's session renders everything.
 const params = new URLSearchParams(location.search);
 let nativeBridge = params.get("engine") === "wasm" ? null : nativeSessionBridge();
-if (nativeBridge && params.get("verify") === "1") nativeBridge = verifyingBridge(nativeBridge, wasmExports.DocxSessionBridge);
+let wasmExports = null;
+if (!nativeBridge || params.get("verify") === "1") {
+  try {
+    await initialize(new URL("./node_modules/docxodus/dist/wasm/", location.href).href);
+    wasmExports = getWasmExports();
+  } catch (err) {
+    if (!nativeBridge) throw err;
+    post({ type: "log", text: "engine: no WASM engine, so not verified: " + (err?.message ?? err) });
+  }
+}
+if (nativeBridge && wasmExports) nativeBridge = verifyingBridge(nativeBridge, wasmExports.DocxSessionBridge);
+const noConverter = {
+  ConvertDocxToHtmlComplete() {
+    post({ type: "log", text: "engine: the session's render failed and there is no WASM converter to fall back to" });
+    throw new Error("The document could not be rendered (the engine's render failed).");
+  },
+};
 // A long document's later windows are rendered ahead by the host, on another thread, while the page places the ones
 // before (EngineHost.PrefetchRanges; ?ahead=0, DAHKXODUS_AHEAD=0, turns it off to compare). Not with ?verify=1: the WASM
 // twin has no such call.
@@ -2978,8 +2993,10 @@ if (nativeBridge && params.get("verify") !== "1" && params.get("ahead") !== "0")
     catch (err) { post({ type: "log", text: "rendering ahead unavailable: " + (err?.message ?? err) }); delete nativeBridge.PrefetchEditorRanges; }
   };
 }
-const engineKind = nativeBridge ? (nativeBridge.verifyReport ? "native, verified against WASM" : "native") : "wasm";
-ribbon.setExports(nativeBridge ? { ...wasmExports, DocxSessionBridge: nativeBridge } : wasmExports);
+const engineKind = nativeBridge ? (nativeBridge.verifyReport ? "native, verified against WASM" : "native (no WASM)") : "wasm";
+ribbon.setExports(!nativeBridge ? wasmExports
+  : wasmExports ? { ...wasmExports, DocxSessionBridge: nativeBridge }
+  : { DocxSessionBridge: nativeBridge, DocumentConverter: noConverter });
 ribbon.loader.stage(1);
 post({ type: "ready", engine: engineKind, sinceNavigation: ms(performance.now()), boot: ms(performance.now() - tBoot), scripts: ms(tImported - tPage) });
 </script>

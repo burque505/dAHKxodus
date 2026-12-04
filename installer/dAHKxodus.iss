@@ -20,10 +20,16 @@
 AppId={{B5280039-0821-4130-A6FC-60E4F901D8FE}
 AppName=dAHKxodus
 AppVersion={#Version}
-#ifdef Light
-AppVerName=dAHKxodus {#Version} (light installer preview)
+; /DNoWasm: the no-WASM variant (make_installer.ps1 -NoWasm): the same, without the editor's WASM engine
+#ifdef NoWasm
+  #define VariantNote ", no WASM"
 #else
-AppVerName=dAHKxodus {#Version} (installer preview)
+  #define VariantNote ""
+#endif
+#ifdef Light
+AppVerName=dAHKxodus {#Version} (light installer preview{#VariantNote})
+#else
+AppVerName=dAHKxodus {#Version} (installer preview{#VariantNote})
 #endif
 AppPublisher=burque505
 AppPublisherURL=https://github.com/burque505/dAHKxodus

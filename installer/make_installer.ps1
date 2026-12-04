@@ -11,6 +11,9 @@
 # (web\: index.html and the Docxodus package docxodus.lock names), lang\, the licenses, dAHKxodus.ahk (the bridge), Doc.ahk and macros\.
 #   .\installer\make_installer.ps1             both editions, from the last commit (uncommitted changes are left out)
 #   -Edition Full | Light                      only one
+#   -NoWasm                                    the no-WASM variant: without the editor package's WASM engine (dist\wasm,
+#                                              32 MB the page starts only for DAHKXODUS_ENGINE=wasm / DAHKXODUS_VERIFY=1);
+#                                              named ...-nowasm (not with -Publish, for now)
 #   -Working                                   from the working tree as it is (named ...-working; for trying it out)
 #   -Publish                                   then create or update the GitHub pre-release (needs a clean, pushed main)
 #   -AutoHotkey <path>                         the AutoHotkey64.exe the full edition carries (its license.txt beside it or above)
@@ -21,6 +24,7 @@ param(
 	[string]$AutoHotkey = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe",
 	[ValidateSet("Both", "Full", "Light")][string]$Edition = "Both",
 	[switch]$Working,
+	[switch]$NoWasm,
 	[switch]$Publish
 )
 $ErrorActionPreference = "Stop"
@@ -29,6 +33,7 @@ $releases = Join-Path (Split-Path $root) "dAHKxodus-releases"
 $repo = "burque505/dAHKxodus"
 if ($Working -and $Publish) { throw "-Publish makes the installers from the last commit: leave out -Working." }
 if ($Publish -and $Edition -ne "Both") { throw "-Publish makes both editions: leave out -Edition." }
+if ($Publish -and $NoWasm) { throw "-Publish makes the installers with the WASM engine: leave out -NoWasm." }
 $editions = if ($Edition -eq "Both") { @("Full", "Light") } else { @($Edition) }
 
 # the version (dAHKxodus.cs's Version, as committed, or as it is with -Working)
@@ -44,7 +49,8 @@ if ($Publish) {
 $suffix = if ($Working) { "-working" } else { "" }
 function NameOf([string]$edition, [string]$kind) {
 	$light = if ($edition -eq "Light") { "-light" } else { "" }
-	"dAHKxodus-$version$suffix$light-$kind"
+	$variant = if ($NoWasm) { "-nowasm" } else { "" }
+	"dAHKxodus-$version$suffix$light$variant-$kind"
 }
 
 # the tools: Inno Setup's compiler; AutoHotkey and its license (the full edition)
@@ -142,10 +148,13 @@ try {
 		foreach ($dir in "lang", "licenses", "macros") { Copy-Item (Join-Path $src $dir) (Join-Path $folder $dir) -Recurse }
 		New-Item -ItemType Directory -Force (Join-Path $folder "web") | Out-Null
 		foreach ($own in @("index.html")) { Copy-Item (Join-Path $src "web\$own") (Join-Path $folder "web\$own") }
-		# the editor package, without its source maps and type declarations (11 MB the page never loads)
+		# the editor package, without its source maps and type declarations (11 MB the page never loads); -NoWasm: also
+		# without dist\wasm, the WASM engine (the page then runs on the host's engine alone)
 		$toPackage = Join-Path $folder "web\node_modules\docxodus"
+		$wasmDir = Join-Path $package "dist\wasm\"
 		foreach ($item in Get-ChildItem $package -Recurse -File) {
 			if ($item.Name -match '\.(map|d\.ts)$') { continue }
+			if ($NoWasm -and $item.FullName.StartsWith($wasmDir, [StringComparison]::OrdinalIgnoreCase)) { continue }
 			$to = Join-Path $toPackage $item.FullName.Substring($package.Length).TrimStart('\')
 			New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
 			Copy-Item $item.FullName $to
@@ -211,6 +220,7 @@ try {
 		$setupName = NameOf $ed "setup"
 		$defines = @("/DVersion=$version", "/DSourceDir=$folder", "/DOutputDir=$releases", "/DRepo=$src")
 		if (-not $full) { $defines += "/DLight" }
+		if ($NoWasm) { $defines += "/DNoWasm" }
 		& $iscc /Q @defines "/F$setupName" (Join-Path $src "installer\dAHKxodus.iss") | Out-Host
 		if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
 
@@ -235,7 +245,7 @@ try {
 			"is not touched. README.md tells about dAHKxodus; https://github.com/burque505/dAHKxodus is its home.")
 		} else { @("README.md tells about dAHKxodus; https://github.com/burque505/dAHKxodus is its home.") }
 		Set-Content (Join-Path $folder "README-portable.txt") -Encoding UTF8 (@(
-			"dAHKxodus $version, portable$(if (-not $full) { ' (light edition)' })",
+			"dAHKxodus $version, portable$(if (-not $full) { ' (light edition)' })$(if ($NoWasm) { ' (no WASM engine)' })",
 			"",
 			"1. Unzip this folder anywhere you can write to (your Documents, a USB stick; not Program Files).",
 			"   Tip: before unzipping, right-click the zip > Properties > Unblock, so Windows asks only once.") + $needs + @(

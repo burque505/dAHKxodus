@@ -277,14 +277,20 @@ class MainForm : Form {
             if (items.Count == 0) e.Handled = true;    // (nothing left: no empty menu)
         };
         // The editing session runs here, in .NET, not in the page's WASM runtime: the page calls the engine through
-        // this object (chrome.webview.hostObjects.sync.engine). DAHKXODUS_ENGINE=wasm keeps it in the page, to compare.
+        // this object (chrome.webview.hostObjects.sync.engine). DAHKXODUS_ENGINE=wasm keeps it in the page, to compare;
+        // only the page's WASM engine can do that, and the no-WASM installers leave it out (then the native one runs).
         cw.AddHostObjectToScript("engine", Engine);
         var query = new List<string>();
         var window = Environment.GetEnvironmentVariable("DAHKXODUS_WINDOW");    // (paragraphs per mount window, for tests)
         if (!string.IsNullOrEmpty(window)) query.Add("window=" + Uri.EscapeDataString(window));
         var engine = Environment.GetEnvironmentVariable("DAHKXODUS_ENGINE");
+        var verify = Environment.GetEnvironmentVariable("DAHKXODUS_VERIFY") == "1";
+        if ((engine == "wasm" || verify) && !Directory.Exists(Path.Combine(dir, "web", "node_modules", "docxodus", "dist", "wasm"))) {
+            Log("engine: DAHKXODUS_ENGINE=wasm / DAHKXODUS_VERIFY=1 ignored: this dAHKxodus has no WASM engine");
+            engine = null; verify = false;
+        }
         if (!string.IsNullOrEmpty(engine)) query.Add("engine=" + Uri.EscapeDataString(engine));
-        if (Environment.GetEnvironmentVariable("DAHKXODUS_VERIFY") == "1") query.Add("verify=1");    // (both engines, compared)
+        if (verify) query.Add("verify=1");    // (both engines, compared)
         if (Environment.GetEnvironmentVariable("DAHKXODUS_AHEAD") == "0") query.Add("ahead=0");    // (no rendering ahead, to compare)
         var (user, initials, from) = UserIdentity.Read();
         Log($"user \"{user}\"{(initials == "" ? "" : $" ({initials})")} from {from}; language {Lang.Code}");
