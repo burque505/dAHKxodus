@@ -54,6 +54,11 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   Word's comparison settings; the result in a new window with All markup, its counts in the status bar; Doc.Compare for
   scripts; documents with tracked changes open in All markup; Word's horizontal lines drawn and deleted; the Search
   (Alt+Q) box)
+- [x] **12. Faster opening** (0.0.12.0): long documents show their first pages early and lay out the rest while you
+  read (done: the first pages read-only while the rest is laid out; later windows rendered ahead on helper sessions;
+  no second layout for the zoom or Show/Hide ¶; the engine starts on a file selected in File > Open before Open is
+  pressed; the engine's rendering about a fifth faster; on a 2012 i5, a 440-page novel went from 15.6 s with nothing
+  shown to 8.5 s with its first pages after 1.6 s); File > Close Document (Ctrl+W)
 
 Not scheduled: OpenDocument (.odt), and saving to RTF or .doc, when a converter good enough turns up (none passed
 so far).
