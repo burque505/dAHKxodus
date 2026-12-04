@@ -33,6 +33,7 @@
 #load "host\Snippets.cs"
 #load "host\PrintPages.cs"
 #load "host\MarkupPdf.cs"
+#load "host\OpenDialog.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -97,11 +98,15 @@ class MainForm : Form {
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
+    // (one writer at a time: two threads appending at once lost a line, the second finding the file in use)
+    static readonly object logLock = new();
     public static void Log(string text) {
         try {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            var since = (DateTime.Now - ProcessStart).TotalMilliseconds;
-            File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} +{since,7:0} ms  {text}\r\n");
+            lock (logLock) {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                var since = (DateTime.Now - ProcessStart).TotalMilliseconds;
+                File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} +{since,7:0} ms  {text}\r\n");
+            }
         } catch { }
     }
 
@@ -603,7 +608,10 @@ class MainForm : Form {
             // (Recent keeps the old file itself: opening it from there converts it again)
             if (measureOut == "" && !asNew) { RecentFiles.Add(Path.GetFullPath(path)); Everywhere(w => w.SendRecent()); }
             Log($"open {Path.GetFileName(path)}{(asNew ? " as a new document" : "")} ({bytes.Length:N0} bytes) at {clock.ElapsedMilliseconds} ms");
-            Send(new { type = "open", name = asNew || imported ? DocName : Path.GetFileName(path), b64 = Convert.ToBase64String(bytes),
+            var b64 = Convert.ToBase64String(bytes);
+            // (the engine starts on it now, while the page takes the bytes in; already started if picked in the Open dialog)
+            EngineHost.BeginEarly(b64, "on its way to the page");
+            Send(new { type = "open", name = asNew || imported ? DocName : Path.GetFileName(path), b64,
                 showMarkup = asNew && resultName != null });
         }
     }
@@ -982,16 +990,15 @@ class MainForm : Form {
 
     void OpenWithDialog() {
         if (asking) return;
-        string path;
+        string? path;
         asking = true;
         try {
-            using var dlg = new OpenFileDialog {
-                Filter = Lang.T("file.filterOpen"),
-                InitialDirectory = current != "" ? Path.GetDirectoryName(current) : "",
-            };
-            if (dlg.ShowDialog(this) != DialogResult.OK) return;
-            path = dlg.FileName;
+            // (a file selected starts opening in the engine before Open is pressed: EngineHost.BeginEarly)
+            path = OpenDialog.Show(this, Lang.T("file.filterOpen"), current != "" ? Path.GetDirectoryName(current) ?? "" : "", selected => {
+                if (!Windows.Any(w => string.Equals(w.current, selected, StringComparison.OrdinalIgnoreCase))) EngineHost.BeginEarlyFile(selected);
+            });
         } finally { asking = false; }
+        if (path == null) { EngineHost.DropEarly(); return; }
         OpenPath(path, editTemplate: true);
     }
 
@@ -2797,7 +2804,8 @@ public class EngineHost {
                 DropHelpers();
             }
             string result;
-            if (Lockless.Contains(method)) result = Raw(method, argsJson);
+            if (name == "OpenSession" && TakeEarly(argsJson) is { } early2) result = early2;
+            else if (Lockless.Contains(method)) result = Raw(method, argsJson);
             else lock (engineLock) result = Raw(method, argsJson);
             if (name == "OpenSession" && HelperCount > 0 && argsJson.Length >= HelperMinArgsLength
                 && int.TryParse(result, out var handle) && handle > 0)
@@ -2810,6 +2818,98 @@ public class EngineHost {
             stats.TryGetValue(name, out var s);
             stats[name] = (s.n + 1, s.ms + Stopwatch.GetElapsedTime(t).TotalMilliseconds);
         }
+    }
+
+    // ---- Opening early: the host has a document's bytes before the page does (a file selected in File > Open's
+    // dialog, host\OpenDialog.cs; a file on its way to the page, MainForm.OpenFile), so it starts the engine's
+    // OpenSession on them itself, on another thread, with the settings the page's last OpenSession passed (the page's
+    // first, a new window's blank document, comes before any file). The page's own OpenSession then takes that session
+    // if it passes the same bytes and settings; else it opens its own as before. One at a time, for all windows (a file
+    // may open in a new window); one nobody takes is closed after 60 s, or when another starts.
+    sealed class Early(string b64, string settings, long started) {
+        public readonly string B64 = b64, Settings = settings;
+        public readonly long Started = started;
+        public Task<int> Handle = Task.FromResult(0);
+        int state;
+        public bool Claim() => Interlocked.CompareExchange(ref state, 1, 0) == 0;
+        public void Drop() {
+            if (Claim()) Handle.ContinueWith(t => { if (t.Result > 0) CloseHelpers([t.Result]); }, TaskScheduler.Default);
+        }
+    }
+    static readonly object earlyLock = new();
+    static Early? early;
+    static string? lastSettings;
+    // (Base64 of a .docx of about 75 KB: a shorter one opens in a few milliseconds anyway.)
+    const int EarlyMinLength = 100_000;
+
+    /// Starts opening these bytes (base64) in the engine, unless they are already being opened.
+    public static void BeginEarly(string b64, string why) {
+        if (b64.Length < EarlyMinLength) return;
+        lock (earlyLock) {
+            if (early != null && early.B64 == b64) return;
+            early?.Drop();
+            early = null;
+            if (lastSettings is not { } settings) return;
+            var e = early = new Early(b64, settings, Stopwatch.GetTimestamp());
+            e.Handle = Task.Run(() => {
+                try { return int.TryParse(Raw("DocxSessionBridge.OpenSession", Args(b64, settings)), out var h) ? h : 0; }
+                catch { return 0; }
+            });
+            e.Handle.ContinueWith(t => MainForm.Log($"engine: early open ({why}) ready after {Stopwatch.GetElapsedTime(e.Started).TotalMilliseconds:0} ms"), TaskScheduler.Default);
+            Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => { lock (earlyLock) if (early == e) early = null; e.Drop(); }, TaskScheduler.Default);
+        }
+    }
+
+    /// A file selected in the Open dialog: read and opened early if it would reach the page as it is.
+    public static void BeginEarlyFile(string path) {
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".docx" or ".docm")) return;
+        Task.Run(() => {
+            try {
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Length * 4 / 3 < EarlyMinLength || info.Length > 200 * 1024 * 1024) return;
+                BeginEarly(Convert.ToBase64String(File.ReadAllBytes(path)), "selected in the Open dialog");
+            } catch { }
+        });
+    }
+
+    /// Drops the early open (the Open dialog was cancelled).
+    public static void DropEarly() {
+        lock (earlyLock) { if (early != null) MainForm.Log("engine: early open dropped (dialog cancelled)"); early?.Drop(); early = null; }
+    }
+
+    // The page's OpenSession: the session opened early for the same bytes and settings (waiting for it if it is still
+    // opening), or null. Also remembers the settings for the next early open.
+    static string? TakeEarly(string argsJson) {
+        string? b64, settings;
+        try {
+            using var args = System.Text.Json.JsonDocument.Parse(argsJson);
+            var a = args.RootElement;
+            if (a.GetArrayLength() < 2 || a[0].ValueKind != System.Text.Json.JsonValueKind.String) return null;
+            b64 = a[0].GetString();
+            settings = a[1].ValueKind == System.Text.Json.JsonValueKind.String ? a[1].GetString() : null;
+        } catch (Exception ex) { MainForm.Log("engine: early open check failed: " + ex.Message); return null; }
+        if (settings == null) { MainForm.Log("engine: OpenSession without settings"); return null; }        Early? e;
+        lock (earlyLock) {
+            lastSettings = settings;
+            e = early;
+            // (another document, such as a new window's blank one: the early open stays for the page it is meant for)
+            if (e == null) {
+                if (b64 is { Length: >= EarlyMinLength }) MainForm.Log("engine: no early open waiting");
+                return null;
+            }
+            if (e.B64 != b64) {
+                if (b64 is { Length: >= EarlyMinLength }) MainForm.Log($"engine: early open not used (other bytes: {b64.Length:N0} vs {e.B64.Length:N0} chars of base64)");
+                return null;
+            }
+            early = null;
+            if (e.Settings != settings) { e.Drop(); MainForm.Log("engine: early open not used (settings differ)"); return null; }
+            if (!e.Claim()) { MainForm.Log("engine: early open already claimed"); return null; }
+        }
+        var ready = e.Handle.IsCompleted;
+        var waited = Stopwatch.GetTimestamp();
+        var handle = e.Handle.Result;
+        MainForm.Log($"engine: OpenSession from the early open ({(ready ? "ready" : $"waited {Stopwatch.GetElapsedTime(waited).TotalMilliseconds:0} ms")}, started {Stopwatch.GetElapsedTime(e.Started).TotalMilliseconds:0} ms before)");
+        return handle > 0 ? handle.ToString() : null;
     }
 
     void StartHelpers(int main, string openArgs) {
