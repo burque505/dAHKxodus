@@ -77,7 +77,7 @@
 // dAHKxodus: Docxodus's ribbon editor in a WebView2 host (dAHKxodus.cs).
 // Messages to the host:   ready, opened, openFailed, saved (the document's bytes: Save, or the host's "save" with its
 //                         id), dirty (the document changed or was saved), newRequest, openRequest, openRecent (a
-//                         path), saveAsRequest, settingsRequest, view (the view changed), drop (files dropped on the
+//                         path), recentHover (a path: open it early), saveAsRequest, settingsRequest, view (the view changed), drop (files dropped on the
 //                         page, as additional objects), ahk (a call to an AutoHotkey function), log
 // Messages from the host: open (a document's bytes), blank (a new document), save (send the bytes back, with the
 //                         id), savedOk (the file is written), recent (the recent documents), ui (labels in the user's
@@ -94,6 +94,9 @@ const tImported = performance.now();
 
 const host = window.chrome?.webview;
 const post = (m) => host?.postMessage(m);
+// The Recent list's entries as the host last sent them, and the one named to it to open early (hintRecent).
+let recentEntries = [];
+const recentHint = { timer: 0, path: "", sent: "" };
 const ms = (t) => Math.round(t);
 const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -2713,6 +2716,8 @@ host?.addEventListener("message", async (e) => {
       const label = ribbon.control("docname");
       if (label) label.textContent = m.name;
     } else if (m.type === "recent") {
+      recentEntries = m.entries ?? [];
+      recentHint.sent = "";
       ribbon.setRecent(m.entries);
     } else if (m.type === "measure") {
       // Headless check: caret at the end of the first editable block, one AHK call, then save.
@@ -2960,6 +2965,24 @@ window.dax = {
   // positional arguments by this)
   commands: () => ribbon.commands().map((c) => ({ ...c, order: Object.keys(c.args) })),
 };
+// The File menu's Recent list: an entry the pointer (or the keyboard) rests on for a moment is named to the host, which
+// starts opening it in the engine before it is clicked (EngineHost.BeginEarly), as it does for a file selected in the
+// Open dialog. (The ribbon marks those items data-recent="<index into the entries it was given>".)
+const hintRecent = (target) => {
+  const item = target instanceof Element ? target.closest("[data-recent]") : null;
+  const path = item ? recentEntries[Number(item.dataset.recent)]?.id ?? "" : "";
+  if (path === recentHint.path) return;
+  clearTimeout(recentHint.timer);
+  recentHint.path = path;
+  if (path && path !== recentHint.sent)
+    recentHint.timer = setTimeout(() => { recentHint.sent = path; post({ type: "recentHover", path }); }, 250);
+};
+document.addEventListener("pointerover", (e) => hintRecent(e.target));
+document.addEventListener("focusin", (e) => hintRecent(e.target));
+// (chosen before the moment is up: the host opens it anyway, and a late hint would start a second early open)
+const cancelRecentHint = () => { clearTimeout(recentHint.timer); recentHint.path = ""; };
+document.addEventListener("pointerdown", cancelRecentHint, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") cancelRecentHint(); }, true);
 ribbon.loader.stage(0);
 // The page's WASM runtime (~200 ms, a second .NET in memory) starts only for ?engine=wasm or ?verify=1, or when the host
 // has no engine. Without it, the editor's one other export, the converter it falls back to when a session render

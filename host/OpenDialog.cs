@@ -19,14 +19,18 @@ public static class OpenDialog {
             settle.Stop();
             if (pending != null) try { selected(pending); } catch (Exception ex) { MainForm.Log("open dialog: " + ex.Message); }
         };
+        var told = false;
         var events = new Events(() => {
             try {
+                // (nothing selected yet, as the dialog opens, or a folder: no file to open early)
                 if (dialog.GetCurrentSelection(out var item) != 0 || item == null) return;
                 if (item.GetDisplayName(SIGDN_FILESYSPATH, out var path) != 0 || string.IsNullOrEmpty(path)) return;
                 pending = path;
                 settle.Stop();
                 settle.Start();
-            } catch { }
+            } catch (Exception ex) {
+                if (!told) { told = true; MainForm.Log("open dialog: selection not read: " + ex.Message); }
+            }
         });
         uint cookie = 0;
         bool advised = false;
@@ -41,7 +45,9 @@ public static class OpenDialog {
                 var iid = typeof(IShellItem).GUID;
                 if (SHCreateItemFromParsingName(initialDirectory, IntPtr.Zero, ref iid, out var folder) == 0) dialog.SetFolder(folder);
             }
-            advised = dialog.Advise(events, out cookie) == 0;
+            var advise = dialog.Advise(events, out cookie);
+            advised = advise == 0;
+            if (!advised) MainForm.Log($"open dialog: no selection events (Advise 0x{advise:X8})");
             var hr = dialog.Show(owner.Handle);
             if (hr == ERROR_CANCELLED) return null;
             if (hr != 0) Marshal.ThrowExceptionForHR(hr);

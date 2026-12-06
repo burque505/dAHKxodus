@@ -1429,6 +1429,10 @@ class MainForm : Form {
                 case "openRecent":
                     OpenPath(Str("path"));
                     break;
+                case "recentHover":    // the pointer rests on a Recent entry: the engine starts opening it (EngineHost.BeginEarly)
+                    if (Str("path") is { Length: > 0 } hovered && !Windows.Any(w => string.Equals(w.current, hovered, StringComparison.OrdinalIgnoreCase)))
+                        EngineHost.BeginEarlyFile(hovered, "pointed at in the Recent list");
+                    break;
                 case "saveAsRequest":
                     _ = SaveAsync(saveAs: true);
                     break;
@@ -2747,7 +2751,8 @@ static class Macros {
 // session) cancels what has not been used, so nothing stale is ever handed out.
 //
 // Helper sessions: a large document's windows render on several sessions at once. Right after the page opens one
-// (OpenSession), helpers open in the background from the same bytes and settings; each is used only if its render plan
+// (OpenSession), or with the early open below when there is one, helpers open in the background from the same bytes
+// and settings; each is used only if its render plan
 // is the page's session's to the byte, and only by its own thread, so it needs no lock. The engine renders a window the
 // same in any of them (the anchors come from the content); the helpers' renders are byte-identical (tested on Skee99,
 // 3,806 paragraphs). With server GC (vs\dAHKxodus.csproj) four sessions render about 4-5x as fast as one. Any call that
@@ -2760,7 +2765,9 @@ public class EngineHost {
     // (the page's thread only; the background tasks complete the sources)
     readonly Dictionary<string, TaskCompletionSource<string>> ahead = new();
     CancellationTokenSource? aheadCancel;
-    long aheadTicks, aheadCount, helpersUsed, helpersRefused;
+    long aheadTicks, aheadCount, aheadOnMain, helpersUsed, helpersRefused;
+    // How long the page's calls waited for the engine's lock (behind a window rendered ahead on its session), and how many did.
+    long lockWaitTicks, lockWaits;
     // The helpers opened for the page's last session, until a PrefetchRanges takes them (the page's thread only).
     HelperBatch? helpers;
 
@@ -2813,12 +2820,21 @@ public class EngineHost {
                 DropHelpers();
             }
             string result;
-            if (name == "OpenSession" && TakeEarly(argsJson) is { } early2) result = early2;
+            Task<int[]>? earlyHelpers = null;
+            if (name == "OpenSession" && TakeEarly(argsJson, out earlyHelpers) is { } early2) result = early2;
             else if (Lockless.Contains(method)) result = Raw(method, argsJson);
-            else lock (engineLock) result = Raw(method, argsJson);
-            if (name == "OpenSession" && HelperCount > 0 && argsJson.Length >= HelperMinArgsLength
-                && int.TryParse(result, out var handle) && handle > 0)
-                StartHelpers(handle, argsJson);
+            else {
+                var waiting = Stopwatch.GetTimestamp();
+                lock (engineLock) {
+                    var waited = Stopwatch.GetTimestamp() - waiting;
+                    if (Stopwatch.GetElapsedTime(0, waited).TotalMilliseconds >= 5) { lockWaitTicks += waited; lockWaits++; }
+                    result = Raw(method, argsJson);
+                }
+            }
+            if (name == "OpenSession" && int.TryParse(result, out var handle) && handle > 0) {
+                if (earlyHelpers != null) AdoptHelpers(handle, earlyHelpers);
+                else if (HelperCount > 0 && argsJson.Length >= HelperMinArgsLength) AdoptHelpers(handle, OpenHelpers(argsJson));
+            }
             return result;
         } catch (Exception ex) {
             MainForm.Log($"engine: {method} failed: {ex}");
@@ -2839,10 +2855,20 @@ public class EngineHost {
         public readonly string B64 = b64, Settings = settings;
         public readonly long Started = started;
         public Task<int> Handle = Task.FromResult(0);
+        // The helper sessions opened with it (null: a document too short for helpers), handed on to the page's
+        // OpenSession that takes it: they are ready by the time the page asks for windows, where helpers opened after
+        // that OpenSession let the page's own session render the first windows alone (2-4 of Skee99's 10 on an 8-core
+        // machine).
+        public Task<int[]>? Helpers;
         int state;
         public bool Claim() => Interlocked.CompareExchange(ref state, 1, 0) == 0;
         public void Drop() {
-            if (Claim()) Handle.ContinueWith(t => { if (t.Result > 0) CloseHelpers([t.Result]); }, TaskScheduler.Default);
+            if (Claim()) DropOpened();
+        }
+        // (claimed already: the sessions this early open opened, which nobody is going to use)
+        public void DropOpened() {
+            Handle.ContinueWith(t => { if (t.Result > 0) CloseHelpers([t.Result]); }, TaskScheduler.Default);
+            Helpers?.ContinueWith(t => CloseHelpers(t.Result), TaskScheduler.Default);
         }
     }
     static readonly object earlyLock = new();
@@ -2864,19 +2890,25 @@ public class EngineHost {
                 try { return int.TryParse(Raw("DocxSessionBridge.OpenSession", Args(b64, settings)), out var h) ? h : 0; }
                 catch { return 0; }
             });
+            var openArgs = Args(b64, settings);
+            // (once it is open: opened alongside, they slowed it down, and the page waits for it)
+            if (HelperCount > 0 && openArgs.Length >= HelperMinArgsLength)
+                e.Helpers = e.Handle.ContinueWith(t => t.Result > 0 ? OpenHelpers(openArgs) : Task.FromResult(Array.Empty<int>()),
+                    TaskScheduler.Default).Unwrap();
             e.Handle.ContinueWith(t => MainForm.Log($"engine: early open ({why}) ready after {Stopwatch.GetElapsedTime(e.Started).TotalMilliseconds:0} ms"), TaskScheduler.Default);
             Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => { lock (earlyLock) if (early == e) early = null; e.Drop(); }, TaskScheduler.Default);
         }
     }
 
-    /// A file selected in the Open dialog: read and opened early if it would reach the page as it is.
-    public static void BeginEarlyFile(string path) {
+    /// A file selected in the Open dialog, or pointed at in the Recent list: read and opened early if it would reach
+    /// the page as it is.
+    public static void BeginEarlyFile(string path, string why = "selected in the Open dialog") {
         if (Path.GetExtension(path).ToLowerInvariant() is not (".docx" or ".docm")) return;
         Task.Run(() => {
             try {
                 var info = new FileInfo(path);
                 if (!info.Exists || info.Length * 4 / 3 < EarlyMinLength || info.Length > 200 * 1024 * 1024) return;
-                BeginEarly(Convert.ToBase64String(File.ReadAllBytes(path)), "selected in the Open dialog");
+                BeginEarly(Convert.ToBase64String(File.ReadAllBytes(path)), why);
             } catch { }
         });
     }
@@ -2888,7 +2920,8 @@ public class EngineHost {
 
     // The page's OpenSession: the session opened early for the same bytes and settings (waiting for it if it is still
     // opening), or null. Also remembers the settings for the next early open.
-    static string? TakeEarly(string argsJson) {
+    static string? TakeEarly(string argsJson, out Task<int[]>? helpers) {
+        helpers = null;
         string? b64, settings;
         try {
             using var args = System.Text.Json.JsonDocument.Parse(argsJson);
@@ -2917,18 +2950,26 @@ public class EngineHost {
         var ready = e.Handle.IsCompleted;
         var waited = Stopwatch.GetTimestamp();
         var handle = e.Handle.Result;
-        MainForm.Log($"engine: OpenSession from the early open ({(ready ? "ready" : $"waited {Stopwatch.GetElapsedTime(waited).TotalMilliseconds:0} ms")}, started {Stopwatch.GetElapsedTime(e.Started).TotalMilliseconds:0} ms before)");
-        return handle > 0 ? handle.ToString() : null;
+        MainForm.Log($"engine: OpenSession from the early open ({(ready ? "ready" : $"waited {Stopwatch.GetElapsedTime(waited).TotalMilliseconds:0} ms")}, started {Stopwatch.GetElapsedTime(e.Started).TotalMilliseconds:0} ms before"
+            + (e.Helpers is { } h ? $"; {(h.IsCompleted ? $"{h.Result.Length} helpers ready" : "helpers still opening")})" : ")"));
+        if (handle <= 0) { e.DropOpened(); return null; }
+        helpers = e.Helpers;
+        return handle.ToString();
     }
 
-    void StartHelpers(int main, string openArgs) {
-        var batch = helpers = new HelperBatch(main, Task.Run(() => {
-            var opened = new int[HelperCount];
-            Parallel.For(0, HelperCount, i => {
-                try { opened[i] = int.TryParse(Raw("DocxSessionBridge.OpenSession", openArgs), out var h) ? h : 0; } catch { }
-            });
-            return opened.Where(h => h > 0).ToArray();
-        }));
+    // Helper sessions opened from these OpenSession arguments, in the background.
+    static Task<int[]> OpenHelpers(string openArgs) => Task.Run(() => {
+        var opened = new int[HelperCount];
+        Parallel.For(0, HelperCount, i => {
+            try { opened[i] = int.TryParse(Raw("DocxSessionBridge.OpenSession", openArgs), out var h) ? h : 0; } catch { }
+        });
+        return opened.Where(h => h > 0).ToArray();
+    });
+
+    // The page's session's helpers, until a PrefetchRanges takes them.
+    void AdoptHelpers(int main, Task<int[]> opened) {
+        DropHelpers();
+        var batch = helpers = new HelperBatch(main, opened);
         // Helpers the page never asks for (a document that fits a few windows) do not stay open.
         Task.Delay(TimeSpan.FromSeconds(60)).ContinueWith(_ => batch.Drop(), TaskScheduler.Default);
     }
@@ -2969,6 +3010,7 @@ public class EngineHost {
                     else result = Raw(RangeMethod, Args(session, ids, optionsJson));
                     Interlocked.Add(ref aheadTicks, Stopwatch.GetTimestamp() - t);
                     Interlocked.Increment(ref aheadCount);
+                    if (locked) Interlocked.Increment(ref aheadOnMain);
                     done.TrySetResult(result);
                 } catch (Exception ex) {
                     // (the page's own call renders that window again, and reports the error if it recurs)
@@ -2976,28 +3018,42 @@ public class EngineHost {
                 }
             }
         }
-        Task.Run(() => Work(handle, true));
         // The helpers opened for this session join in as they are ready; from here on they are this prefetch's to close.
-        if (helpers is { } batch && batch.Main == handle && batch.Claim()) {
-            helpers = null;
-            var mainPlan = new Lazy<string>(() => { lock (engineLock) return Raw("DocxSessionBridge.ListRenderedBlocks", Args(handle, true)); });
-            batch.Opened.ContinueWith(t => {
-                foreach (var h in t.Result) Task.Run(() => {
-                    try {
-                        if (cancel.IsCancellationRequested) return;
-                        if (Raw("DocxSessionBridge.ListRenderedBlocks", Args(h, true)) != mainPlan.Value) {
-                            Interlocked.Increment(ref helpersRefused);
-                            return;
-                        }
-                        Interlocked.Increment(ref helpersUsed);
-                        Interlocked.Increment(ref helping);
-                        Work(h, false);
-                    } catch { } finally {
-                        CloseHelpers([h]);
+        var batch = helpers is { } b && b.Main == handle && b.Claim() ? b : null;
+        if (batch != null) helpers = null;
+        // Two or more already open (an early open's, from File > Open's dialog): the page's session renders nothing ahead
+        // unless fewer than two of them pass the plan check. Started at once, it rendered the first two windows while
+        // they were checked (about 100 ms), and the page's next calls (ListComments) waited behind them.
+        var helpersFirst = batch != null && batch.Opened.IsCompletedSuccessfully && batch.Opened.Result.Length >= 2;
+        if (!helpersFirst) Task.Run(() => Work(handle, true));
+        if (batch == null) return;
+        var mainPlan = new Lazy<string>(() => { lock (engineLock) return Raw("DocxSessionBridge.ListRenderedBlocks", Args(handle, true)); });
+        batch.Opened.ContinueWith(t => {
+            var toCheck = t.Result.Length;
+            // (each helper once, when it passes or fails the check: after the last, the page's session takes over if needed)
+            void Checked() {
+                if (Interlocked.Decrement(ref toCheck) == 0 && helpersFirst && Volatile.Read(ref helping) < 2)
+                    Task.Run(() => Work(handle, true));
+            }
+            foreach (var h in t.Result) Task.Run(() => {
+                var accepted = false;
+                try {
+                    if (cancel.IsCancellationRequested) return;
+                    if (Raw("DocxSessionBridge.ListRenderedBlocks", Args(h, true)) != mainPlan.Value) {
+                        Interlocked.Increment(ref helpersRefused);
+                        return;
                     }
-                });
-            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-        }
+                    accepted = true;
+                    Interlocked.Increment(ref helpersUsed);
+                    Interlocked.Increment(ref helping);
+                    Checked();
+                    Work(h, false);
+                } catch { } finally {
+                    if (!accepted) Checked();
+                    CloseHelpers([h]);
+                }
+            });
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     static string AheadKey(int handle, string ids, string options) => $"{handle}\n{ids}\n{options}";
@@ -3069,10 +3125,13 @@ public class EngineHost {
         stats.Clear();
         var aheadText = "";
         if (Interlocked.Exchange(ref aheadCount, 0) is var n and > 0)
-            aheadText = $"; rendered ahead: {n} windows, {Stopwatch.GetElapsedTime(0, Interlocked.Exchange(ref aheadTicks, 0)).TotalMilliseconds:0} ms of rendering"
+            aheadText = $"; rendered ahead: {n} windows ({Interlocked.Exchange(ref aheadOnMain, 0)} on the page's session), {Stopwatch.GetElapsedTime(0, Interlocked.Exchange(ref aheadTicks, 0)).TotalMilliseconds:0} ms of rendering"
                 + $" on the page's session and {Interlocked.Exchange(ref helpersUsed, 0)} helpers"
                 + (Interlocked.Exchange(ref helpersRefused, 0) is var refused and > 0 ? $" ({refused} helpers refused: plan differs)" : "");
-        return $"engine {total:0} ms; " + string.Join("; ", top) + aheadText;
+        var waitText = lockWaits > 0
+            ? $"; page calls waited for the engine {lockWaits}x {Stopwatch.GetElapsedTime(0, lockWaitTicks).TotalMilliseconds:0} ms" : "";
+        lockWaits = lockWaitTicks = 0;
+        return $"engine {total:0} ms; " + string.Join("; ", top) + aheadText + waitText;
     }
 }
 
