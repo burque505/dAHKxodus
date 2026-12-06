@@ -1423,6 +1423,10 @@ class MainForm : Form {
                 case "openRecent":
                     OpenPath(Str("path"));
                     break;
+                case "recentHover":    // the pointer rests on a Recent entry: the engine starts opening it (EngineHost.BeginEarly)
+                    if (Str("path") is { Length: > 0 } hovered && !Windows.Any(w => string.Equals(w.current, hovered, StringComparison.OrdinalIgnoreCase)))
+                        EngineHost.BeginEarlyFile(hovered, "pointed at in the Recent list");
+                    break;
                 case "saveAsRequest":
                     _ = SaveAsync(saveAs: true);
                     break;
@@ -2890,14 +2894,15 @@ public class EngineHost {
         }
     }
 
-    /// A file selected in the Open dialog: read and opened early if it would reach the page as it is.
-    public static void BeginEarlyFile(string path) {
+    /// A file selected in the Open dialog, or pointed at in the Recent list: read and opened early if it would reach
+    /// the page as it is.
+    public static void BeginEarlyFile(string path, string why = "selected in the Open dialog") {
         if (Path.GetExtension(path).ToLowerInvariant() is not (".docx" or ".docm")) return;
         Task.Run(() => {
             try {
                 var info = new FileInfo(path);
                 if (!info.Exists || info.Length * 4 / 3 < EarlyMinLength || info.Length > 200 * 1024 * 1024) return;
-                BeginEarly(Convert.ToBase64String(File.ReadAllBytes(path)), "selected in the Open dialog");
+                BeginEarly(Convert.ToBase64String(File.ReadAllBytes(path)), why);
             } catch { }
         });
     }
