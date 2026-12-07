@@ -456,6 +456,12 @@ class MainForm : Form {
 
     // View > Theme chosen (here or in another window): the title bar, the browser's background, and the page if it
     // didn't choose it itself.
+    // (chosenIn: the window whose page chose it, which has it already; null: a script's setTheme, every page is told)
+    static void SetTheme(AppTheme theme, MainForm? chosenIn) {
+        Settings.Set("View", "Theme", theme.Name);
+        foreach (var w in Windows.ToList()) w.ApplyTheme(w != chosenIn);
+    }
+
     void ApplyTheme(bool tellPage) {
         var theme = AppTheme.Current;
         theme.PaintTitleBar(Handle);
@@ -1499,8 +1505,7 @@ class MainForm : Form {
                     break;
                 case "theme":    // View > Theme: kept, and every window takes it (the host's dialogs: from the next start)
                     if (measureOut != "") { Log("theme (measure run, not kept): " + Str("name")); break; }
-                    Settings.Set("View", "Theme", AppTheme.Named(Str("name")).Name);
-                    foreach (var w in Windows.ToList()) w.ApplyTheme(w != this);
+                    SetTheme(AppTheme.Named(Str("name")), this);
                     break;
                 case "listDefaults":    // List levels > Also for new documents: [Lists] Defaults, for every window
                     if (measureOut != "") { Log("list defaults (measure run, not kept): " + Str("levels")); break; }
@@ -1985,6 +1990,8 @@ class MainForm : Form {
         ("compare", "review", "Review > Compare: original against revised, the differences as tracked changes in a new document (\"Compare Result 1\") in a new window. Each is a file, or \"\" for this document as it is now (unsaved changes included); revised left out is this document. A file open in another window is compared as that window has it. author: the name the changes carry (Review > Compare's last, else yours). The Compare dialog's last choice of which changes to show is used.", ["original", "revised?", "author?"], "{insertions, deletions, moves, formatting, total, window}: window is the result's (its handle), 0 when there were no differences (no window opens)"),
         ("setView", "view", "Page view (paginated true) or continuous (false), and the zoom: \"width\" (page width), \"page\" (one page) or a scale (1 = 100%). Either may be left out.", ["paginated?", "zoom?"], null),
         ("view", "query", "The view: {paginated, zoom} (zoom: a scale, \"width\" or \"page\").", [], "object"),
+        ("setTheme", "view", "View > Theme, for every window: Light, Dark, Teal, Navy, Forest, Plum, Burgundy or Bronze. The ribbon, the panes and the title bar change at once; the host's dialogs from the next start. The page stays white.", ["name"], null),
+        ("theme", "query", "The theme (View > Theme): Light, Dark, Teal, Navy, Forest, Plum, Burgundy or Bronze.", [], "string"),
         ("setStatus", "program", "Show a line on the status bar.", ["text"], null),
         ("log", "program", "Write a line to dAHKxodus's log (logs\\dahkxodus.log).", ["text"], null),
         ("path", "query", "The document's file; \"\" until it is saved.", [], "string"),
@@ -2200,6 +2207,15 @@ class MainForm : Form {
                 web.CoreWebView2.PostWebMessageAsJson(new JsonObject { ["type"] = "applyView", ["view"] = v }.ToJsonString());
                 return Ok(null);
             }
+            case "setTheme": {
+                var themeArg = Arg("name").Trim();
+                var chosen = AppTheme.All.FirstOrDefault(t => string.Equals(t.Name, themeArg, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ScriptError("bad_arguments", "setTheme: the theme is one of " + string.Join(", ", AppTheme.All.Select(t => t.Name)));
+                SetTheme(chosen, null);
+                return Ok(null);
+            }
+            case "theme":
+                return Ok(AppTheme.Current.Name);
             case "view": {
                 var paginated = view != null && view.TryGetValue("Paginated", out var vp) && vp == "1";
                 JsonNode? zoom = view != null && view.TryGetValue("Zoom", out var vz)

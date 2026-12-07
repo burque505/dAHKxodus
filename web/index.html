@@ -2116,6 +2116,7 @@ function labelThemeGroup() {
   if (!box) return;
   box.title = ui.themeTip;
   box.setAttribute("aria-label", ui.theme);
+  box.dataset.paletteName = ui.theme;    // (Alt+Q: "Theme: Navy")
   box.replaceChildren(...ui.themes.map((t) => new Option(t.label, t.name)));
   box.value = themeName;
 }
@@ -2394,7 +2395,8 @@ function paletteItems() {
     if (skip(select)) continue;
     const options = Array.from(select.options);
     const prompt = options.find((o) => o.value === "");
-    const label = squash(prompt?.textContent).replace(/^[^\p{L}\p{N}]+/u, "").replace(/[….:]+$/, "")
+    // (data-palette-name: a list whose tooltip is a sentence, View > Theme)
+    const label = squash(select.dataset.paletteName) || squash(prompt?.textContent).replace(/^[^\p{L}\p{N}]+/u, "").replace(/[….:]+$/, "")
       || squash(select.title) || squash(select.getAttribute("aria-label"));
     const off = select.disabled || inHiddenTab(select);
     // (The computer's fonts, hundreds of them, stay in the Font box: the palette lists the document's and the common ones.)

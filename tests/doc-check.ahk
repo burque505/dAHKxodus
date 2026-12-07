@@ -154,6 +154,9 @@ try {
     Sleep(500)
     v := Doc.View
     Check("setView", v.paginated = true && v.zoom = "width", v.paginated " " v.zoom)
+    ; (Doc.Theme only: a measure run must not change the user's theme; SetTheme's check of its name)
+    Check("theme", RegExMatch(Doc.Theme, "^(Light|Dark|Teal|Navy|Forest|Plum|Burgundy|Bronze)$"), Doc.Theme)
+    Check("setTheme refused", ErrorCode(() => Doc.SetTheme("Purple")) = "bad_arguments")
     Doc.Close()
     Doc.Window := first
     Sleep(1000)
