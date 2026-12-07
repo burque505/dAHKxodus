@@ -1,0 +1,23 @@
+# Known limitations
+
+dAHKxodus is a preview: most of what a word processor needs is there, and some is still to come. The [roadmap](https://github.com/burque505/dAHKxodus/blob/main/ROADMAP.md) has the plan.
+
+## Files
+
+- OpenDocument (.odt) doesn't open yet, and nothing saves to .doc or RTF (they open, and save as .docx).
+- Save a Copy As: Markdown has no pictures yet; tracked changes are accepted and comments left out in every copy.
+- Snippets, like a paste, bring text, paragraphs, lists, tables, links and pictures, not fields, footnotes, comments or tracked changes.
+
+## Long documents
+
+- A long document shows its first pages early; until the rest is laid out, those pages are read-only.
+- In page view, an edit that overfills a page lays out the whole document again: on a long document, that is a pause.
+
+## Interface
+
+- Windows' own message boxes and Open and Save dialogs follow Windows, not dAHKxodus's theme. In a darker theme, the dialogs' scroll bars and check boxes go dark from the next start.
+- The Recent box beside Open on the ribbon doesn't start reading a document early, as the File menu's Recent list does when the pointer rests on an entry.
+
+## Installers
+
+- The installers aren't signed yet, so Windows warns about them (see [Troubleshooting](troubleshooting.md)).

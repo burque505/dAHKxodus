@@ -328,5 +328,15 @@
   "compare.formats": "{0} cambios de formato",
   "page.compareGroup": "Comparar",
   "page.compare": "⇄ Comparar…",
-  "page.compareTip": "Comparar dos versiones de un documento: las diferencias aparecen como cambios marcados en un documento nuevo"
+  "page.compareTip": "Comparar dos versiones de un documento: las diferencias aparecen como cambios marcados en un documento nuevo",
+  "page.theme": "Tema",
+  "page.themeTip": "Los colores de la ventana: la cinta, los paneles y la barra de título (la página sigue blanca, como se imprime; los cuadros de diálogo, desde el próximo inicio)",
+  "theme.light": "Claro",
+  "theme.dark": "Oscuro",
+  "theme.teal": "Verde azulado",
+  "theme.navy": "Azul marino",
+  "theme.forest": "Bosque",
+  "theme.plum": "Ciruela",
+  "theme.burgundy": "Burdeos",
+  "theme.bronze": "Bronce"
 }

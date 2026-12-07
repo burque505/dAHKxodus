@@ -1,0 +1,24 @@
+# Limitaciones conocidas
+
+dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de textos, y algo está por llegar. La [hoja de ruta](https://github.com/burque505/dAHKxodus/blob/main/ROADMAP.md) tiene el plan.
+
+## Archivos
+
+- OpenDocument (.odt) aún no se abre, y nada se guarda en .doc ni RTF (se abren, y se guardan como .docx).
+- Guardar una copia como: Markdown aún no lleva imágenes; en todas las copias se aceptan los cambios controlados y se omiten los comentarios.
+- Los fragmentos, como al pegar, traen texto, párrafos, listas, tablas, vínculos e imágenes, no campos, notas al pie, comentarios ni cambios controlados.
+
+## Documentos largos
+
+- Un documento largo muestra pronto sus primeras páginas; hasta que se compone el resto, esas páginas son de solo lectura.
+- En la vista de página, una edición que desborda una página vuelve a componer todo el documento: en un documento largo, eso es una pausa.
+
+## Interfaz
+
+- La Referencia de la API de esta documentación está en inglés, como los nombres de las macros que trae dAHKxodus.
+- Los cuadros de mensaje propios de Windows y los cuadros Abrir y Guardar siguen a Windows, no al tema de dAHKxodus. En un tema oscuro, las barras de desplazamiento y casillas de los cuadros se vuelven oscuras desde el siguiente inicio.
+- La lista Recientes junto a Abrir en la cinta no empieza a leer un documento por adelantado, como lo hace la lista Recientes del menú Archivo cuando el puntero se detiene en una entrada.
+
+## Instaladores
+
+- Los instaladores aún no están firmados, así que Windows avisa (vea [Solución de problemas](troubleshooting.md)).

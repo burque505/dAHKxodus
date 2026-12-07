@@ -22,6 +22,7 @@ public sealed class PdfMarkupDialog : Form {
     public string Markup => document.Checked ? "" : endnotes.Checked ? "endnotes" : "balloons";
 
     public PdfMarkupDialog(string documentName, int comments, int revisions, string last) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("pdfMarkup.title", documentName);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = false;

@@ -104,6 +104,7 @@ public sealed class MergeDialog : Form {
 
     /// templateKey: the template's (or document's) name, under which its data source and matches are remembered.
     public MergeDialog(string documentName, List<MergeFieldInfo> fields, bool fromTemplate, string templateKey = "") {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         this.fields = fields;
         this.templateKey = templateKey != "" ? templateKey : documentName;
         Text = Lang.T("merge.title", documentName);
@@ -321,6 +322,7 @@ public sealed class MergeDialog : Form {
             Text = Lang.T("mergeData.pasteTitle"), FormBorderStyle = FormBorderStyle.Sizable, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false,
             StartPosition = FormStartPosition.CenterParent, Font = Font, ClientSize = new Size(620, 340), Padding = new Padding(10),
         };
+        AppTheme.Dress(dlg);
         var note = new Label { Text = Lang.T("mergeData.pasteHint"), AutoSize = true, Dock = DockStyle.Top, MaximumSize = new Size(600, 0) };
         var text = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font(FontFamily.GenericMonospace, Font.Size) };
         if (data != null && dataPath == "") text.Text = string.Join("\r\n", new[] { string.Join("\t", data.Columns) }.Concat(data.Rows.Select(r => string.Join("\t", r))));
@@ -341,6 +343,7 @@ public sealed class MergeDialog : Form {
             Text = Lang.T("mergeData.tableTitle"), FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false,
             StartPosition = FormStartPosition.CenterParent, Font = font, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10),
         };
+        AppTheme.Dress(dlg);
         var list = new ListBox { Width = 320, Height = 240, IntegralHeight = false };
         list.Items.AddRange(tables.Cast<object>().ToArray());
         list.SelectedIndex = 0;
@@ -443,6 +446,7 @@ public sealed class MergeDialog : Form {
             Text = Lang.T("mergeData.recipientsTitle"), FormBorderStyle = FormBorderStyle.Sizable, MinimizeBox = false, ShowInTaskbar = false,
             StartPosition = FormStartPosition.CenterParent, Font = font, ClientSize = new Size(900, 520), Padding = new Padding(10),
         };
+        AppTheme.Dress(dlg);
         var view = new DataGridView {
             Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false,
             SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells,
@@ -510,6 +514,7 @@ public sealed class MergeDialog : Form {
             Text = Lang.T("mergeData.matchTitle"), FormBorderStyle = FormBorderStyle.Sizable, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false,
             StartPosition = FormStartPosition.CenterParent, Font = Font, Padding = new Padding(10),
         };
+        AppTheme.Dress(dlg);
         var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         var choices = new Dictionary<string, ComboBox>(StringComparer.OrdinalIgnoreCase);
         var noColumn = Lang.T("mergeData.noColumn");

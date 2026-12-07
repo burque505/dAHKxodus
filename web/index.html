@@ -1575,6 +1575,9 @@ async function unchangedChecks() {
 
 // The host's labels for the AutoHotkey button and its File menu commands, in the user's language (its "ui" message).
 const ui = {
+  theme: "Theme", themeTip: "The window's colors: the ribbon, the panes and the title bar (the page stays white, as it prints)",
+  themes: [["Light", "Light"], ["Dark", "Dark"], ["Teal", "Teal"], ["Navy", "Navy"], ["Forest", "Forest"], ["Plum", "Plum"],
+    ["Burgundy", "Burgundy"], ["Bronze", "Bronze"]].map(([name, label]) => ({ name, label })),
   settings: "Settings", settingsTip: "dAHKxodus's settings (Ctrl+,)", close: "Close", closeTip: "Close dAHKxodus",
   closeDocument: "Close Document", closeDocumentTip: "Close the document and keep the window, with a new blank document (Ctrl+W)",
   ahk: "Insert legal date", ahkTip: "Ask AutoHotkey for today's date (LegalDate in dAHKxodus.ahk) and type it at the caret",
@@ -1867,6 +1870,7 @@ function labelButtons() {
   if (snippetLabel) snippetLabel.textContent = ui.snippets;
   const snippetButton = document.querySelector(".dax-snippetbutton");
   if (snippetButton) { snippetButton.textContent = ui.snippets + " \u25BE"; snippetButton.title = ui.snippetsTip; }
+  labelThemeGroup();
   showRecording();
   for (const b of document.querySelectorAll(".dax-palette-button, .dax-palettetab")) {
     b.title = ui.paletteTip;
@@ -1916,6 +1920,7 @@ function addAhkButton() {
   addMacrosTab();
   addSnippetsGroup();
   addCompareGroup();
+  addThemeGroup();
   labelButtons();
 }
 
@@ -2039,6 +2044,83 @@ function saveSnippet() {
 }
 // --- Review > Compare (the host's: its dialog picks the documents, host\Compare.cs compares them, and the result
 // opens as a new document in a new window).
+// --- View > Theme (host\Theme.cs; AhkWord's themes and colors): a darker theme sets the ribbon's own color variables
+// (--dxr-*), on the root and on .dxr (which sets the light ones), from the theme's background and highlight. The paper
+// (--dxr-paper, the page, the ruler's strip, a dialog's preview) stays white with black text, as it prints.
+const THEMES = {
+  Dark: ["#303030", "#505050"], Teal: ["#0f5c5c", "#1a7a7a"], Navy: ["#1b3a6b", "#2f5fa8"], Forest: ["#1f5a33", "#2f8a50"],
+  Plum: ["#4f2a6b", "#7a45a0"], Burgundy: ["#6b1f2e", "#a03348"], Bronze: ["#6b4a1a", "#a07328"],
+};
+let themeName = "Light";
+function themeCss(name) {
+  const colors = THEMES[name];
+  if (!colors) return "";
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const hex = (c) => "#" + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const shade = (h, by) => hex(rgb(h).map((v) => v * by));
+  const tint = (h, by) => hex(rgb(h).map((v) => v + (255 - v) * by));
+  const [back, high] = colors;
+  const vars = {
+    "--dxr-chrome": back, "--dxr-chrome-sunk": shade(back, 0.85), "--dxr-bar": shade(back, 0.85), "--dxr-desk": shade(back, 0.5),
+    "--dxr-sheet": shade(back, 0.65), "--dxr-surface": shade(back, 0.65),
+    "--dxr-ink": "#f1f5f9", "--dxr-ink-soft": "#e2e8f0", "--dxr-muted": "#cbd5e1", "--dxr-faint": "#94a3b8",
+    "--dxr-rule": "rgba(255, 255, 255, .14)", "--dxr-rule-strong": "rgba(255, 255, 255, .28)",
+    "--dxr-accent": tint(high, 0.3), "--dxr-accent-hover": tint(high, 0.45), "--dxr-accent-active": high, "--dxr-data": tint(high, 0.45),
+    "--dxr-wash": "rgba(255, 255, 255, .07)", "--dxr-wash-on": high, "--dxr-hover": "rgba(255, 255, 255, .1)",
+    "--dxr-press": "rgba(255, 255, 255, .18)", "--dxr-danger": "#f87171", "--dxr-danger-wash": "rgba(248, 113, 113, .14)",
+    "--dxr-shadow-sm": "0 1px 2px rgba(0, 0, 0, .25)", "--dxr-shadow-md": "0 1px 3px rgba(0, 0, 0, .3), 0 4px 6px rgba(0, 0, 0, .2)",
+    "--dxr-shadow-lg": "0 4px 6px rgba(0, 0, 0, .3), 0 10px 15px rgba(0, 0, 0, .25)",
+    "--dxr-shadow-xl": "0 8px 16px rgba(0, 0, 0, .35), 0 20px 25px rgba(0, 0, 0, .3)",
+    "--dxr-paper": "#ffffff", "--dxr-on-ink": "#ffffff",
+    // (the marks on the paper: the theme's hue, dark enough for white paper)
+    "--dxr-paper-accent": high, "--dxr-paper-wash": tint(high, 0.93), "--dxr-paper-wash-on": tint(high, 0.8),
+  };
+  const body = Object.entries(vars).map(([k, v]) => `${k}: ${v};`).join(" ");
+  // (color-scheme: the scroll bars, the drop-down lists and the native controls; the page keeps light, ribbon-chrome)
+  return `:root, #app .dxr { ${body} color-scheme: dark; }\n`
+    + `html, body { background: ${shade(back, 0.5)}; }\n`;
+}
+function applyTheme(name) {
+  themeName = THEMES[name] ? name : "Light";
+  let style = document.getElementById("dax-theme");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "dax-theme";
+    document.head.append(style);
+  }
+  style.textContent = themeCss(themeName);
+  document.documentElement.dataset.daxTheme = themeName;
+  const box = document.querySelector(".dax-themebox");
+  if (box) box.value = themeName;
+}
+applyTheme(new URLSearchParams(location.search).get("theme"));
+
+function addThemeGroup() {
+  const viewPanel = document.querySelector('#app .dxr .dxr-panel[data-panel="view"]');
+  if (!viewPanel || viewPanel.querySelector(".dax-themegroup")) return;
+  const group = document.createElement("div");
+  group.className = "dxr-group dax-themegroup";
+  group.innerHTML = '<span class="dxr-glabel"></span><div class="dxr-row"><select class="dax-themebox"></select></div>';
+  viewPanel.append(group);
+  const box = group.querySelector(".dax-themebox");
+  box.addEventListener("change", () => {
+    applyTheme(box.value);
+    post({ type: "theme", name: themeName });
+  });
+}
+
+function labelThemeGroup() {
+  const label = document.querySelector(".dax-themegroup .dxr-glabel");
+  if (label) label.textContent = ui.theme;
+  const box = document.querySelector(".dax-themebox");
+  if (!box) return;
+  box.title = ui.themeTip;
+  box.setAttribute("aria-label", ui.theme);
+  box.dataset.paletteName = ui.theme;    // (Alt+Q: "Theme: Navy")
+  box.replaceChildren(...ui.themes.map((t) => new Option(t.label, t.name)));
+  box.value = themeName;
+}
+
 function addCompareGroup() {
   const reviewPanel = document.querySelector('#app .dxr .dxr-panel[data-panel="review"]');
   if (!reviewPanel || reviewPanel.querySelector(".dax-comparegroup")) return;
@@ -2313,7 +2395,8 @@ function paletteItems() {
     if (skip(select)) continue;
     const options = Array.from(select.options);
     const prompt = options.find((o) => o.value === "");
-    const label = squash(prompt?.textContent).replace(/^[^\p{L}\p{N}]+/u, "").replace(/[….:]+$/, "")
+    // (data-palette-name: a list whose tooltip is a sentence, View > Theme)
+    const label = squash(select.dataset.paletteName) || squash(prompt?.textContent).replace(/^[^\p{L}\p{N}]+/u, "").replace(/[….:]+$/, "")
       || squash(select.title) || squash(select.getAttribute("aria-label"));
     const off = select.disabled || inHiddenTab(select);
     // (The computer's fonts, hundreds of them, stay in the Font box: the palette lists the document's and the common ones.)
@@ -2576,6 +2659,10 @@ document.addEventListener("mousedown", (e) => {
 function openInContinuousView() {
   const box = ribbon.control("paginated");
   if (box) box.checked = !!savedView.paginated;    // (what the open reads; no event)
+  // (and the View tab's Page view and Continuous buttons with it: the ribbon marks them only when it switches, so
+  // a start in page view left Continuous marked)
+  ribbon.control("viewpage")?.classList.toggle("dxr-on", !!savedView.paginated);
+  ribbon.control("viewweb")?.classList.toggle("dxr-on", !savedView.paginated);
 }
 // The parts that belong to the open document (zoom, comments) are applied again after each open.
 function applyView(v) {
@@ -2678,6 +2765,9 @@ host?.addEventListener("message", async (e) => {
       // Headline Case's word lists, from headline-case.txt (the host makes it from the editor's own the first time).
       if (m.create) post({ type: "headlineDefaults", text: DEFAULT_HEADLINE_CASE_TEXT });
       else ribbon.setHeadlineCaseLists(parseHeadlineCaseLists(m.text ?? ""));
+    } else if (m.type === "theme") {
+      // View > Theme chosen in another window.
+      applyTheme(m.name);
     } else if (m.type === "findOptions") {
       // Find's options as the host keeps them ([Find] Options: the names of those that are on).
       ribbon.setFindOptions(Object.fromEntries((m.options ?? "").split(",").map((k) => k.trim()).filter(Boolean).map((k) => [k, true])));

@@ -4,7 +4,9 @@ A word processor for Windows that opens and saves Word documents (.docx) as they
 
 dAHKxodus is the successor of [AhkWord](https://github.com/burque505/AhkWord). It shows [Docxodus](https://github.com/JSv4/Docxodus)'s Word editor in a WebView2 window, and runs Docxodus's editing engine natively in .NET, so a long document opens in a few seconds. AutoHotkey v2 starts it and answers the editor's calls through a bridge. [Csharp-in-AHK](https://github.com/burque505/Csharp-in-AHK) compiles the C# host when it starts.
 
-**Status: 0.0.12.5, faster opening.** It opens, edits and saves .docx files, and opens Word 97-2003 (.doc) and RTF files, with recent files, autosave and recovery, settings, English or Spanish throughout (ribbon included), print and PDF, copies as a web page, Markdown or plain text, several windows, pasting from Word or a browser (tab stops and fonts kept), the Paragraph dialog, multilevel lists, Format Painter, Change Case, Word's find options, section breaks, columns, line numbers, table and picture properties, the ruler, bookmarks, cross-references, updating the table of contents and fields, new and changed styles, Copy Styles, the Navigation Pane, Outline View, the Styles pane, captions and a table of figures, templates, snippets, mail merge with the Mailings tab, table selection, PDFs showing comments and tracked changes as Word prints them, text boxes (typed in, inserted, moved, sized and formatted from the Shape Format tab), and Review > Compare, the differences as tracked changes; long documents open faster (a 440-page novel shows its first pages in under 2 seconds on a 2012 i5), and File > Close Document (Ctrl+W) closes a document without closing the window; AutoHotkey scripts drive it through a `Doc` object, and it has a command palette (Search, Alt+Q), macro recording, macro hotkeys, event hooks and your own ribbon buttons. Most of what a word processor needs is still to come. See [ROADMAP.md](ROADMAP.md).
+**Status: 0.0.12.5, faster opening.** It opens, edits and saves .docx files, and opens Word 97-2003 (.doc) and RTF files, with recent files, autosave and recovery, settings, English or Spanish throughout (ribbon included), print and PDF, copies as a web page, Markdown or plain text, several windows, pasting from Word or a browser (tab stops and fonts kept), the Paragraph dialog, multilevel lists, Format Painter, Change Case, Word's find options, section breaks, columns, line numbers, table and picture properties, the ruler, bookmarks, cross-references, updating the table of contents and fields, new and changed styles, Copy Styles, the Navigation Pane, Outline View, the Styles pane, captions and a table of figures, templates, snippets, mail merge with the Mailings tab, table selection, PDFs showing comments and tracked changes as Word prints them, text boxes (typed in, inserted, moved, sized and formatted from the Shape Format tab), and Review > Compare, the differences as tracked changes; long documents open faster (a 440-page novel shows its first pages in under 2 seconds on a 2012 i5), File > Close Document (Ctrl+W) closes a document without closing the window, and View > Theme colors the window in one of eight themes; AutoHotkey scripts drive it through a `Doc` object, and it has a command palette (Search, Alt+Q), macro recording, macro hotkeys, event hooks and your own ribbon buttons. Most of what a word processor needs is still to come. See [ROADMAP.md](ROADMAP.md).
+
+**Documentation:** [burque505.github.io/dAHKxodus](https://burque505.github.io/dAHKxodus/): getting started, the user guide, scripts and macros, and the API reference (the pages are in [`docs`](docs); `python make_docs.py serve` previews them).
 
 ## Installing it
 
@@ -80,6 +82,16 @@ Each document has a window of its own, as in Word. **New** (Ctrl+N) and **Open**
 
 The **Arrange windows** macro (Macros tab) puts the open windows side by side on the screen of the active one (up to three in columns, more in a grid), each in page view with its page fitted to the width. Give it a hotkey or a ribbon button to have it at hand. Scripts: `Doc.NewWindow(path)` opens a window and answers with it (set `Doc.Window` to it to send `Doc` calls there); `Doc.SetView(true, "width")` and `Doc.View` set and read the view.
 
+## Themes
+
+**View > Theme** colors the window: **Light** (the default), **Dark**, **Teal**, **Navy**, **Forest**, **Plum**, **Burgundy** or **Bronze**, AhkWord's themes and colors.
+
+- The ribbon, the panes, the menus, the comment cards, the title bar and the desk around the page change at once, in every open window.
+- dAHKxodus's own dialogs (Settings, Compare, Mail Merge, the Macros tab's dialogs, templates, snippets) take the theme as each one opens. Their scroll bars and check boxes go dark from the next start in a darker theme, and stay dark until a restart after switching back to Light.
+- The page stays white with black text in every theme, as it prints. So do the ruler's strip, the header and footer areas, the previews in the dialogs, and the tracked-change balloons of page view. Windows' own message boxes and Open and Save dialogs follow Windows, not the theme.
+
+The theme is kept in settings.ini (`[View] Theme`). The command palette (Alt+Q) lists the themes as "Theme: Navy" and so on. Scripts: `Doc.Theme` is the theme's name, `Doc.SetTheme("Navy")` changes it.
+
 ## AutoHotkey
 
 Any AutoHotkey v2 script can drive a running dAHKxodus through `Doc.ahk` (beside `dAHKxodus.ahk`):
@@ -107,12 +119,12 @@ Doc.On("Saved", (e) => TrayTip(e.Path, "Saved"))
 **File > Settings** (or Ctrl+,) opens dAHKxodus's settings:
 
 - **Your name on comments and changes**, and your initials (see below).
-- **Language**: English or Spanish, or Automatic (Windows's display language), for the ribbon and dAHKxodus's own dialogs and messages. The ribbon's translations are in `lang\<code>.ribbon.json`, keyed by its English (`tests\check-ribbon-lang.mjs` checks them). Still English: the status bar's running text and the comment cards' buttons.
+- **Language**: English or Spanish, or Automatic (Windows's display language), for the ribbon and dAHKxodus's own dialogs and messages. The ribbon's translations are in `lang\<code>.ribbon.json`, keyed by its English (`tests\check-ribbon-lang.mjs` checks them). Still English: the status bar's running text.
 - **Recent documents listed:** how many documents the Recent list keeps (0: no list).
 - **Save a recovery copy every … minutes** (see Autosave and recovery; 0: never).
 - **Open the last document when dAHKxodus starts without one.**
 
-dAHKxodus also remembers the window's place and size, and the view (page or continuous, zoom, comments shown, the side rail), and starts with them next time.
+dAHKxodus also remembers the window's place and size, the view (page or continuous, zoom, comments shown, the side rail) and the theme (see Themes), and starts with them next time.
 
 `settings.ini` is in `%APPDATA%\dAHKxodus`, with the list of recent documents. (Earlier versions kept it beside `dAHKxodus.ahk`; it is moved the first time.) dAHKxodus's other files on this computer, WebView2's profile among them, are in `%LOCALAPPDATA%\dAHKxodus`.
 

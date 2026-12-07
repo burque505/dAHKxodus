@@ -16,6 +16,7 @@ public sealed class SettingsDialog : Form {
     readonly List<string> codes = new();
 
     public SettingsDialog() {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("settings.title");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;

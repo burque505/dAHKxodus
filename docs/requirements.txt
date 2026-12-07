@@ -1,0 +1,4 @@
+# What builds dAHKxodus's documentation (pinned: MkDocs 2.0 will break Material for MkDocs)
+mkdocs==1.6.1
+mkdocs-material==9.7.7
+mkdocs-static-i18n==1.3.0
