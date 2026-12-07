@@ -2659,6 +2659,10 @@ document.addEventListener("mousedown", (e) => {
 function openInContinuousView() {
   const box = ribbon.control("paginated");
   if (box) box.checked = !!savedView.paginated;    // (what the open reads; no event)
+  // (and the View tab's Page view and Continuous buttons with it: the ribbon marks them only when it switches, so
+  // a start in page view left Continuous marked)
+  ribbon.control("viewpage")?.classList.toggle("dxr-on", !!savedView.paginated);
+  ribbon.control("viewweb")?.classList.toggle("dxr-on", !savedView.paginated);
 }
 // The parts that belong to the open document (zoom, comments) are applied again after each open.
 function applyView(v) {
