@@ -153,6 +153,7 @@ public sealed class SnippetNameDialog : Form {
     public string SnippetName => name.Text.Trim();
 
     public SnippetNameDialog(string preview) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("snippets.saveTitle");
         MinimizeBox = MaximizeBox = false;
         ShowInTaskbar = false;
@@ -215,6 +216,7 @@ public sealed class SnippetsDialog : Form {
     public bool Changed { get; private set; }
 
     public SnippetsDialog() {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("snippets.manageTitle");
         MinimizeBox = false;
         ShowInTaskbar = false;

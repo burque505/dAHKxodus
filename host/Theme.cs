@@ -3,9 +3,9 @@
 // highlight; here the title bar takes them too, and the WebView2's own background, so that a dark theme doesn't flash
 // white while a window opens. The document's paper stays white, with black text, as it prints, in every theme.
 //
-// The darker themes also darken the host's own dialogs (Settings, Compare, Mail Merge, Macros...), through WinForms'
-// dark color mode. That holds for the whole process and is set once, before the first window, so it follows a change of
-// theme from the next start of dAHKxodus (as in AhkWord).
+// The host's own dialogs (Settings, Compare, Mail Merge, Macros...) take the theme as each opens (Dress). Under them,
+// for the scroll bars, check boxes and drop-down arrows, a darker theme turns on WinForms' dark color mode: that holds
+// for the whole process and is set once, before the first window, so those parts follow from the next start.
 
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -46,9 +46,83 @@ sealed record AppTheme(string Name, bool Dark, Color Background, Color Highlight
     /// later it could hang the start: a control's system-events window must not exist yet).
     public void SetColorMode() {
         if (!Dark) return;
+        DarkMode = true;
 #pragma warning disable WFO5001
         Application.SetColorMode(SystemColorMode.Dark);
 #pragma warning restore WFO5001
+    }
+
+    /// The process started in a darker theme: WinForms' dark color mode is on (for good).
+    public static bool DarkMode { get; private set; }
+
+    static Color Tint(Color color, double by) =>
+        Color.FromArgb(color.R + (int)((255 - color.R) * by), color.G + (int)((255 - color.G) * by), color.B + (int)((255 - color.B) * by));
+
+    // The dialogs' colors, as the ribbon's (web\index.html, themeCss): the background, the input boxes a shade darker,
+    // light text, a lighter rule for the edges, the highlight under the pointer.
+    Color Field => Shade(Background, 0.65);
+    Color Ink => Rgb(0xF1F5F9);
+    Color Muted => Rgb(0xCBD5E1);
+    Color Edge => Tint(Background, 0.28);
+
+    /// A host dialog in the current theme, when it loads (so a change of theme shows in the next dialog opened). Its
+    /// background and text are the form's, which its labels, panels and check boxes take from it; input boxes, lists,
+    /// grids and buttons are colored each. A gray hint stays a hint, in the theme's muted color.
+    /// Light: Windows' own look, unless the process started in a darker theme (its dark mode can't be undone): then
+    /// a light look of the same kind.
+    public static void Dress(Form form) => form.Load += (s, e) => Current.Paint(form);
+
+    void Paint(Form form) {
+        if (!Dark && !DarkMode) return;
+        var (back, field, ink, muted, edge, hover) = Dark
+            ? (Background, Field, Ink, Muted, Edge, Highlight)
+            : (Rgb(0xF3F3F3), Color.White, Color.Black, Rgb(0x6B7280), Rgb(0xC8C8C8), Rgb(0xE5F1FB));
+        var gray = SystemColors.GrayText;
+        form.BackColor = back;
+        form.ForeColor = ink;
+        PaintTitleBar(form.Handle);
+        // (a control added later, a row of a list the dialog rebuilds, is dressed as it comes)
+        void Walk(Control parent) {
+            parent.ControlAdded += (s, e) => { if (e.Control is { } added) { One(added); Walk(added); } };
+            foreach (Control c in parent.Controls) { One(c); Walk(c); }
+        }
+        void One(Control c) {
+            if (c.ForeColor == gray) c.ForeColor = muted;
+            switch (c) {
+                case Button b:
+                    b.FlatStyle = FlatStyle.Flat;
+                    b.BackColor = back;
+                    b.ForeColor = ink;
+                    b.FlatAppearance.BorderColor = form.AcceptButton == b ? hover : edge;
+                    b.FlatAppearance.MouseOverBackColor = Dark ? Shade(hover, 0.85) : hover;
+                    b.FlatAppearance.MouseDownBackColor = Dark ? hover : Shade(hover, 0.9);
+                    break;
+                case ComboBox box:
+                    box.FlatStyle = FlatStyle.Flat;    // (a drop-down list honors BackColor only flat)
+                    box.BackColor = field; box.ForeColor = ink;
+                    break;
+                case TextBoxBase or ListBox or ListView or NumericUpDown:
+                    c.BackColor = field; c.ForeColor = ink;
+                    break;
+                case DataGridView grid:
+                    grid.EnableHeadersVisualStyles = false;
+                    grid.BackgroundColor = field;
+                    grid.GridColor = edge;
+                    grid.DefaultCellStyle.BackColor = field;
+                    grid.DefaultCellStyle.ForeColor = ink;
+                    grid.DefaultCellStyle.SelectionBackColor = Dark ? hover : Rgb(0xCCE4F7);
+                    grid.DefaultCellStyle.SelectionForeColor = ink;
+                    grid.ColumnHeadersDefaultCellStyle.BackColor = back;
+                    grid.ColumnHeadersDefaultCellStyle.ForeColor = ink;
+                    grid.RowHeadersDefaultCellStyle.BackColor = back;
+                    grid.RowHeadersDefaultCellStyle.ForeColor = ink;
+                    break;
+                case LinkLabel link:
+                    link.LinkColor = link.ActiveLinkColor = link.VisitedLinkColor = Dark ? Rgb(0x8AB4F8) : Rgb(0x0066CC);
+                    break;
+            }
+        }
+        Walk(form);
     }
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);

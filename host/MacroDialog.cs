@@ -21,6 +21,7 @@ public sealed class MacroDialog : Form {
     public Dictionary<string, string> Hotkeys => hotkeys;
 
     public MacroDialog(string suggestedName, string recorded, Dictionary<string, string> hotkeys, IReadOnlyDictionary<string, string> taken) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         this.hotkeys = new(hotkeys, StringComparer.OrdinalIgnoreCase);
         Text = Lang.T("macro.saveTitle");
         MinimizeBox = false;

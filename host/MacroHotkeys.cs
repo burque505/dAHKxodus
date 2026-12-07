@@ -202,6 +202,7 @@ public sealed class MacroHotkeysDialog : Form {
     /// rows: each macro (its file name, label, folder) and each snippet (Snippets.HotkeyPrefix + its file name).
     public MacroHotkeysDialog(IEnumerable<(string fileName, string label, string where)> macros, Dictionary<string, string> hotkeys,
             IReadOnlyDictionary<string, string> taken) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         map = new(hotkeys, StringComparer.OrdinalIgnoreCase);
         this.taken = taken;
         Text = Lang.T("hotkeys.title");

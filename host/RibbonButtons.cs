@@ -48,6 +48,7 @@ public sealed class RibbonButtonsDialog : Form {
         list.Items.Cast<ListViewItem>().Select(i => new RibbonButtons.Button((string)i.Tag!, i.Text)).ToList();
 
     public RibbonButtonsDialog(IEnumerable<string> macroFiles, List<RibbonButtons.Button> buttons) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("rbuttons.title");
         MinimizeBox = false;
         ShowInTaskbar = false;

@@ -167,6 +167,7 @@ public sealed class PrintPagesDialog : Form {
     public int Last => all.Checked ? int.MaxValue : (int)to.Value;
 
     public PrintPagesDialog(string documentName, List<(double w, double h)> pages) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("printPages.title", documentName);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = false;

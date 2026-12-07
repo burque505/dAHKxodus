@@ -28,6 +28,7 @@ public sealed class CompareDialog : Form {
     // thisName: the open document's name; thisPath: its file ("" for a new one). changed: it has unsaved changes; its
     // file is then offered too, "as last saved" (this document against it: the changes not saved yet).
     public CompareDialog(string thisName, string thisPath, bool changed, string defaultAuthor) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         this.thisName = thisName;
         this.thisPath = thisPath;
         Text = Lang.T("compare.title");

@@ -135,6 +135,7 @@ public sealed class EventHooksDialog : Form {
 
     /// tryHook: runs a macro as its event would (Run now).
     public EventHooksDialog(string programFolder, Action<HookEvent, string> tryHook) {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         this.programFolder = programFolder;
         this.tryHook = tryHook;
         Text = Lang.T("hooks.title");

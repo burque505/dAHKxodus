@@ -81,6 +81,7 @@ public sealed class TemplateDialog : Form {
     public string? Chosen { get; private set; }
 
     public TemplateDialog() {
+        AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         Text = Lang.T("templates.title");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
