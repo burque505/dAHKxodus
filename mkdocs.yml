@@ -1,0 +1,128 @@
+# dAHKxodus's documentation (MkDocs with the Material theme). Build or preview it with make_docs.py.
+site_name: dAHKxodus
+site_url: https://burque505.github.io/dAHKxodus/
+site_description: A word processor for Windows that opens and saves Word documents as they are, and that AutoHotkey scripts can drive while you type.
+repo_url: https://github.com/burque505/dAHKxodus
+repo_name: burque505/dAHKxodus
+edit_uri: ""
+copyright: dAHKxodus is under the MIT license.
+
+theme:
+  name: material
+  icon:
+    logo: material/file-document-edit-outline
+  favicon: assets/favicon.svg
+  font: false            # (the system's fonts: no request to Google Fonts)
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Light mode }
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search
+  # Spanish pages: a page.es.md beside page.md (docs_structure: suffix), under /es/. A page without its .es.md
+  # shows in English there, so the Spanish site is whole while it is being translated.
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: es
+          name: Español
+          build: true
+          site_description: Un procesador de textos para Windows que abre y guarda documentos de Word tal como son, y que los scripts de AutoHotkey pueden manejar mientras usted escribe.
+          nav_translations:
+            Home: Inicio
+            Getting started: Primeros pasos
+            User guide: Guía del usuario
+            Documents and files: Documentos y archivos
+            Formatting and paragraphs: Formato y párrafos
+            Styles: Estilos
+            Lists and numbering: Listas y numeración
+            Tables: Tablas
+            Pictures and text boxes: Imágenes y cuadros de texto
+            Pages and layout: Páginas y diseño
+            References: Referencias
+            Review and Compare: Revisión y comparación
+            Templates, snippets and mail merge: Plantillas, fragmentos y combinación de correspondencia
+            Printing, PDF and other formats: Impresión, PDF y otros formatos
+            The ribbon and keyboard: La cinta y el teclado
+            Windows and themes: Ventanas y temas
+            Automation: Automatización
+            Scripts, events and macros: Scripts, eventos y macros
+            API reference: Referencia de la API
+            Reference: Referencia
+            Requirements: Requisitos
+            Settings and folders: Configuración y carpetas
+            File formats: Formatos de archivo
+            Known limitations: Limitaciones conocidas
+            Troubleshooting: Solución de problemas
+            For developers: Para desarrolladores
+            Roadmap: Hoja de ruta
+
+# (a link to a heading that isn't there fails the --strict build, as a link to a missing page does)
+validation:
+  links:
+    anchors: warn
+
+extra_css:
+  - assets/dahkxodus.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.keys
+  - pymdownx.tabbed: { alternate_style: true }
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Documents and files: guide/documents.md
+      - Formatting and paragraphs: guide/formatting.md
+      - Styles: guide/styles.md
+      - Lists and numbering: guide/lists.md
+      - Tables: guide/tables.md
+      - Pictures and text boxes: guide/pictures.md
+      - Pages and layout: guide/pages.md
+      - References: guide/references.md
+      - Review and Compare: guide/review.md
+      - Templates, snippets and mail merge: guide/templates.md
+      - Printing, PDF and other formats: guide/printing.md
+      - The ribbon and keyboard: guide/ribbon.md
+      - Windows and themes: guide/windows.md
+  - Automation:
+      - Scripts, events and macros: automation/index.md
+      - API reference: automation/api.md
+  - Reference:
+      - Requirements: reference/requirements.md
+      - Settings and folders: reference/settings.md
+      - File formats: reference/formats.md
+      - Known limitations: reference/limitations.md
+      - Troubleshooting: reference/troubleshooting.md
+  - For developers: developers.md
+  - Roadmap: https://github.com/burque505/dAHKxodus/blob/main/ROADMAP.md

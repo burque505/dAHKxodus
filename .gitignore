@@ -19,3 +19,6 @@ vs/bin/
 vs/obj/
 vs/publish/
 vs/.vs/
+
+# the documentation site, built by make_docs.py
+/site/
