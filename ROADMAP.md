@@ -58,7 +58,8 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   read (done: the first pages read-only while the rest is laid out; later windows rendered ahead on helper sessions;
   no second layout for the zoom or Show/Hide ¶; the engine starts on a file selected in File > Open before Open is
   pressed; the engine's rendering about a fifth faster; on a 2012 i5, a 440-page novel went from 15.6 s with nothing
-  shown to 8.5 s with its first pages after 1.6 s); File > Close Document (Ctrl+W)
+  shown to 8.5 s with its first pages after 1.6 s); File > Close Document (Ctrl+W); View > Theme (AhkWord's eight
+  themes, the page kept white with black text)
 
 Not scheduled: OpenDocument (.odt), and saving to RTF or .doc, when a converter good enough turns up (none passed
 so far).
