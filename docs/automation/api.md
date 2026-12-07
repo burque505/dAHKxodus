@@ -1515,7 +1515,7 @@ Doc.SetTheme(name)
 
 *name*: text
 
-View &gt; Theme, for every window: Light, Dark, Teal, Navy, Forest, Plum, Burgundy or Bronze. The ribbon, the panes and the title bar change at once; the host's dialogs from the next start. The page stays white.
+View &gt; Theme, for every window: Light, Dark, Teal, Navy, Forest, Plum, Burgundy or Bronze. The ribbon, the panes and the title bar change at once; dAHKxodus's own dialogs as each one opens. The page stays white.
 
 ### SetView
 
