@@ -6,6 +6,8 @@ Tiene lo que necesita la escritura de todos los días: estilos, listas y numerac
 
 Y todo lo que hace se puede hacer desde un script de [AutoHotkey](https://www.autohotkey.com/): insertar texto, aplicar estilos, rellenar plantillas, reaccionar cuando se guarda el documento, o grabar sus propios pasos como una macro.
 
+![dAHKxodus con un contrato de arrendamiento (la interfaz en inglés): la pestaña Inicio de la cinta, la página con un título, títulos, una lista numerada, una tabla con la fila de encabezado sombreada, y una tarjeta de comentario junto a la página](assets/showcase.png)
+
 ## Por dónde empezar
 
 - **¿Es nuevo en dAHKxodus?** [Primeros pasos](getting-started.md) lo instala y abre su primer documento.

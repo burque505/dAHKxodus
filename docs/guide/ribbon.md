@@ -24,6 +24,8 @@ In Spanish, the ribbon is in Spanish too (see [Settings](../reference/settings.m
 
 **Alt+Q**, or the **Search** box in the title bar, opens the command palette, as Word's search box does: type part of a command's name and press Enter. It finds every command, macro, style, snippet, theme and recent document. **Ctrl+Shift+P** opens it too.
 
+![The command palette open under the ribbon, with "theme" typed: the eight themes listed, each with "View > Theme", Light marked (on)](../assets/palette.png)
+
 ## Keyboard shortcuts
 
 | Keys | Command |

@@ -18,6 +18,8 @@ dAHKxodus remembers the window's place and size, and starts there next time.
 
 **View > Theme** colors the window: **Light** (the default), **Dark**, **Teal**, **Navy**, **Forest**, **Plum**, **Burgundy** or **Bronze**.
 
+![dAHKxodus in the Navy theme: the ribbon, title bar and desk navy, the page white with black text](../assets/theme-navy.png)
+
 - The ribbon, the panes, the menus, the comment cards, the title bar and the desk around the page change at once, in every open window.
 - dAHKxodus's own dialogs (Settings, Compare, Mail Merge, the Macros tab's dialogs, templates, snippets) take the theme as each one opens. Their scroll bars and check boxes go dark from the next start in a darker theme, and stay dark until a restart after switching back to Light.
 - **The page stays white with black text in every theme**, as it prints. So do the ruler's strip, the header and footer areas, the previews in the dialogs, and the tracked-change balloons of page view. Windows' own message boxes and Open and Save dialogs follow Windows, not the theme.

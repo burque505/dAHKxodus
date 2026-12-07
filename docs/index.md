@@ -6,6 +6,8 @@ It has what everyday writing needs: styles, lists and legal numbering, tables, p
 
 And everything it does can be done from an [AutoHotkey](https://www.autohotkey.com/) script: insert text, apply styles, fill in templates, react to the document being saved, or record your own steps as a macro.
 
+![dAHKxodus with a lease: the ribbon's Home tab, the page with a title, headings, a numbered list, a table with a shaded header row, and a comment card beside the page](assets/showcase.png)
+
 ## Where to start
 
 - **New to dAHKxodus?** [Getting started](getting-started.md) installs it and opens your first document.

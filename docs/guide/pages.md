@@ -46,6 +46,8 @@ In page view, a section break is shown with its ¶ mark; **Remove section break*
 
 **View > Navigation Pane** lists the document's headings. Click one to go there; drag one to move it with its text. Its right-click menu is Word's: promote, demote, new heading before or after, new subheading, delete, select heading and content, expand or collapse all, and show heading levels.
 
+![The Navigation Pane at the left lists the headings, 3.1 and 3.2 under heading 3; the View tab above has Page view, Zoom and the Show check boxes](../assets/navigation-pane.png)
+
 ## Outline View
 
 **View > Outline** shows the document as an outline, with the **Outlining** tab:
