@@ -24,7 +24,7 @@ En inglés, la cinta está en inglés (vea [Configuración](../reference/setting
 
 **Alt+Q**, o el cuadro **Buscar** de la barra de título, abre la paleta de comandos, como el cuadro de búsqueda de Word: escriba parte del nombre de un comando y pulse Entrar. Encuentra cada comando, macro, estilo, fragmento, tema y documento reciente. **Ctrl+Mayús+P** también la abre.
 
-![La paleta de comandos abierta bajo la cinta, con "theme" escrito: los ocho temas, cada uno con "View > Theme", Light marcado (on) (la interfaz en inglés)](../assets/palette.png)
+![La paleta de comandos abierta bajo la cinta, con "tema" escrito: los ocho temas, cada uno con "Vista > Tema", Claro marcado (activado)](../assets/palette.png)
 
 ## Métodos abreviados de teclado
 

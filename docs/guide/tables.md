@@ -18,9 +18,11 @@
 
 ## Selecting cells
 
-Select cells as in Word: drag across cells, Shift+click, or a selection that runs from a paragraph into a table. The **⊞** handle at a table's top-left corner (shown while the mouse is over the table or the caret is in it; a nested table has its own) selects the whole table, and **Table Layout > Select ▾** selects the cell, column, row or table at the caret.
+Select cells as in Word: drag across cells, Shift+click, or a selection that runs from a paragraph into a table. The **⊞** handle at a table's top-left corner (shown while the mouse is over the table or the caret is in it; a nested table has its own) selects the whole table, and **Table > Select ▾** selects the cell, column, row or table at the caret.
 
 Selected cells are shaded.
+
+![A table with its middle row selected and shaded, the ⊞ handle at its top-left corner, and the Table tab open: Select, Rows, Columns, Merge and Cell Size](../assets/table.png)
 
 - **Copy** brings a table of just those cells (tab-separated as plain text).
 - **Delete** and typing clear them.

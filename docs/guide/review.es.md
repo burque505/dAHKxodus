@@ -13,6 +13,8 @@
 
 Un documento con cambios controlados se abre en Todas las marcas.
 
+![La pestaña Revisar: Comentarios, Seguimiento (Control de cambios, Todas las marcas, su nombre), Cambios y Comparar; en la página una inserción subrayada en verde, una eliminación tachada en rojo, un cambio de formato, y tarjetas de comentarios junto a la página](../assets/review.png)
+
 ## Comparar
 
 **Revisar > Comparar** compara dos versiones de un documento, como Comparar de Word: las diferencias se convierten en cambios controlados de un documento nuevo, **Resultado de la comparación 1**, en una ventana nueva.

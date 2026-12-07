@@ -46,7 +46,7 @@ En la vista de página, un salto de sección se muestra con su marca ¶; **Quita
 
 **Vista > Panel de navegación** lista los títulos del documento. Haga clic en uno para ir allí; arrastre uno para moverlo con su texto. Su menú contextual es el de Word: aumentar y disminuir nivel, nuevo título antes o después, nuevo subtítulo, eliminar, seleccionar título y contenido, expandir o contraer todo, y mostrar niveles de título.
 
-![El Panel de navegación a la izquierda lista los títulos, 3.1 y 3.2 bajo el título 3; encima, la pestaña Vista con Vista de página, Zoom y las casillas Mostrar (la interfaz en inglés)](../assets/navigation-pane.png)
+![El Panel de navegación a la izquierda lista los títulos, 3.1 y 3.2 bajo el título 3; encima, la pestaña Vista con Vista de página, Zoom y las casillas Mostrar](../assets/navigation-pane.png)
 
 ## Vista Esquema { #outline-view }
 

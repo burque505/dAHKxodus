@@ -74,6 +74,8 @@ catch DocError as e
 
 On the **Macros** tab:
 
+![The Macros tab: Macros, Record macro, Hotkeys, Event hooks and Command palette, and My buttons with a macro's button (Insert date) and Ribbon buttons](../assets/macros.png)
+
 - **Macros ▾** runs the macros in the program's `macros` folder and your own (`Macros` beside settings.ini); right-click one of yours to delete it.
 - **Record macro** (Ctrl+Shift+R) records your typing and the commands you run as a new macro, each line a `Doc` call: a recorded macro is also a good way to learn the calls.
 - **Hotkeys…** gives a macro (or a [snippet](../guide/templates.md#snippets)) a hotkey, active while dAHKxodus is the active window.

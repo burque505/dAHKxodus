@@ -18,13 +18,13 @@ dAHKxodus recuerda el lugar y el tamaño de la ventana, y se inicia allí la pr�
 
 **Vista > Tema** colorea la ventana: **Claro** (el predeterminado), **Oscuro**, **Verde azulado**, **Azul marino**, **Bosque**, **Ciruela**, **Burdeos** o **Bronce**.
 
-![dAHKxodus con el tema Azul marino: la cinta, la barra de título y el escritorio en azul marino, la página blanca con texto negro (la interfaz en inglés)](../assets/theme-navy.png)
+![dAHKxodus con el tema Azul marino: la cinta, la barra de título y el escritorio en azul marino, la página blanca con texto negro](../assets/theme-navy.png)
 
 - La cinta, los paneles, los menús, las tarjetas de comentarios, la barra de título y el escritorio alrededor de la página cambian al momento, en todas las ventanas abiertas.
 - Los cuadros de diálogo propios de dAHKxodus (Configuración, Comparar, Combinar correspondencia, los de la pestaña Macros, plantillas, fragmentos) toman el tema al abrirse cada uno. Sus barras de desplazamiento y casillas se vuelven oscuras desde el siguiente inicio en un tema oscuro, y siguen oscuras hasta reiniciar después de volver a Claro.
 - **La página sigue blanca con texto negro en todos los temas**, como se imprime. Igual la franja de la regla, las áreas de encabezado y pie, las vistas previas de los cuadros, y los globos de cambios de la vista de página. Los cuadros de mensaje propios de Windows y los cuadros Abrir y Guardar siguen a Windows, no al tema.
 
-El tema se guarda en settings.ini (`[View] Theme`). La paleta de comandos (Alt+Q) lista los temas como "Tema: …". Scripts: `Doc.Theme` es el nombre del tema, `Doc.SetTheme("Navy")` lo cambia (con el nombre en inglés: Light, Dark, Teal, Navy, Forest, Plum, Burgundy, Bronze).
+El tema se guarda en settings.ini (`[View] Theme`). La paleta de comandos (Alt+Q) lista los temas como "Tema: Azul marino", etc. Scripts: `Doc.Theme` es el nombre del tema, `Doc.SetTheme("Navy")` lo cambia (con el nombre en inglés: Light, Dark, Teal, Navy, Forest, Plum, Burgundy, Bronze).
 
 ## Idioma
 

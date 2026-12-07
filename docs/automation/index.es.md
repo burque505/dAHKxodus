@@ -74,6 +74,8 @@ catch DocError as e
 
 En la pestaña **Macros**:
 
+![La pestaña Macros: Macros, Grabar macro, Teclas de acceso, Eventos y Paleta de comandos, y Mis botones con el botón de una macro (Insert date) y Botones de la cinta](../assets/macros.png)
+
 - **Macros ▾** ejecuta las macros de la carpeta `macros` del programa y las suyas (`Macros` junto a settings.ini); haga clic con el botón derecho en una de las suyas para eliminarla.
 - **Grabar macro** (Ctrl+Mayús+R) graba lo que usted escribe y los comandos que ejecuta como una macro nueva, cada línea una llamada a `Doc`: una macro grabada es también una buena manera de aprender las llamadas.
 - **Teclas de acceso…** da a una macro (o a un [fragmento](../guide/templates.md#snippets)) una tecla de acceso, activa mientras dAHKxodus es la ventana activa.

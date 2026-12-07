@@ -13,6 +13,8 @@
 
 A document that has tracked changes opens in All markup.
 
+![The Review tab: Comments, Tracking (Track changes, All markup, your name), Changes and Compare; on the page an insertion underlined in green, a deletion struck through in red, a formatting change, and comment cards beside the page](../assets/review.png)
+
 ## Compare
 
 **Review > Compare** compares two versions of a document, as Word's Compare does: the differences become tracked changes in a new document, **Compare Result 1**, in a new window.

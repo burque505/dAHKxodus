@@ -18,9 +18,11 @@
 
 ## Seleccionar celdas
 
-Seleccione celdas como en Word: arrastrando por las celdas, con Mayús+clic, o con una selección que va de un párrafo a una tabla. El controlador **⊞** de la esquina superior izquierda de una tabla (visible mientras el ratón está sobre la tabla o el cursor dentro; una tabla anidada tiene el suyo) selecciona la tabla entera, y **Seleccionar ▾** de la pestaña de diseño de tabla selecciona la celda, la columna, la fila o la tabla del cursor.
+Seleccione celdas como en Word: arrastrando por las celdas, con Mayús+clic, o con una selección que va de un párrafo a una tabla. El controlador **⊞** de la esquina superior izquierda de una tabla (visible mientras el ratón está sobre la tabla o el cursor dentro; una tabla anidada tiene el suyo) selecciona la tabla entera, y **Tabla > Seleccionar ▾** selecciona la celda, la columna, la fila o la tabla del cursor.
 
 Las celdas seleccionadas se sombrean.
+
+![Una tabla con su fila del medio seleccionada y sombreada, el controlador ⊞ en su esquina superior izquierda, y la pestaña Tabla abierta: Seleccionar, Filas, Columnas, Combinar](../assets/table.png)
 
 - **Copiar** lleva una tabla con solo esas celdas (separadas por tabulaciones como texto sin formato).
 - **Suprimir** y escribir las vacían.
