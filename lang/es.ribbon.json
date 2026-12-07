@@ -1098,5 +1098,22 @@
   "The box's width": "Ancho del cuadro",
   "The box grows and shrinks with its text": "El cuadro crece y se reduce con su texto",
   "Resize to fit text": "Ajustar la forma al texto",
-  "This text box cannot be changed that way": "Este cuadro de texto no se puede cambiar así"
+  "This text box cannot be changed that way": "Este cuadro de texto no se puede cambiar así",
+  "Rendered in {0} ms": "Mostrado en {0} ms",
+  "Saved {0}": "Guardado: {0}",
+  "Changed the picture to {0}": "Imagen cambiada por {0}",
+  "{0} merge field made from «Name» text": "{0} campo de combinación creado a partir de texto «Nombre»",
+  "{0} merge fields made from «Name» text": "{0} campos de combinación creados a partir de texto «Nombre»",
+  "No «Name» text to make fields of": "No hay texto «Nombre» que convertir en campos",
+  "Loading {0}…": "Cargando {0}…",
+  "Could not open this document. {0}": "No se pudo abrir este documento. {0}",
+  "Inserted {0}": "Insertado: {0}",
+  "Could not insert the picture here": "No se puede insertar la imagen aquí",
+  "This engine build cannot change the page setup": "Esta versión del motor no puede cambiar la configuración de página",
+  "Click into a paragraph (or select text) to comment on it": "Haga clic en un párrafo (o seleccione texto) para comentarlo",
+  "Put the caret in a tracked change first": "Coloque primero el cursor en un cambio controlado",
+  "This engine build cannot change that option": "Esta versión del motor no puede cambiar esa opción",
+  "Replaced {0} occurrence": "Se reemplazó {0} coincidencia",
+  "Replaced {0} occurrences": "Se reemplazaron {0} coincidencias",
+  "Select the text to link first": "Seleccione primero el texto que desea vincular"
 }

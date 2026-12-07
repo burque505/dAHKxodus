@@ -128,7 +128,7 @@ try {
     if r.window {
         home := Doc.Window
         Doc.Window := r.window
-        Check("compare result window", InStr(Doc.Name, "Compare Result") = 1 && InStr(Doc.Text, "A sentence typed for the comparison."),
+        Check("compare result window", (InStr(Doc.Name, "Compare Result") = 1 || InStr(Doc.Name, "Resultado de la comparación") = 1) && InStr(Doc.Text, "A sentence typed for the comparison."),
             Doc.Name)
         Doc.Close()
         Doc.Window := home
