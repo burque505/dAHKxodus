@@ -119,7 +119,7 @@ Doc.On("Saved", (e) => TrayTip(e.Path, "Saved"))
 **File > Settings** (or Ctrl+,) opens dAHKxodus's settings:
 
 - **Your name on comments and changes**, and your initials (see below).
-- **Language**: English or Spanish, or Automatic (Windows's display language), for the ribbon and dAHKxodus's own dialogs and messages. The ribbon's translations are in `lang\<code>.ribbon.json`, keyed by its English (`tests\check-ribbon-lang.mjs` checks them). Still English: the status bar's running text and the comment cards' buttons.
+- **Language**: English or Spanish, or Automatic (Windows's display language), for the ribbon and dAHKxodus's own dialogs and messages. The ribbon's translations are in `lang\<code>.ribbon.json`, keyed by its English (`tests\check-ribbon-lang.mjs` checks them). Still English: the status bar's running text.
 - **Recent documents listed:** how many documents the Recent list keeps (0: no list).
 - **Save a recovery copy every … minutes** (see Autosave and recovery; 0: never).
 - **Open the last document when dAHKxodus starts without one.**

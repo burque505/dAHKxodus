@@ -15,7 +15,7 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 
 ## Interfaz
 
-- En español, el texto corrido de la barra de estado y los botones de las tarjetas de comentarios siguen en inglés.
+- En español, el texto corrido de la barra de estado sigue en inglés.
 - La Referencia de la API de esta documentación está en inglés, como los nombres de las macros que trae dAHKxodus.
 - Los cuadros de mensaje propios de Windows y los cuadros Abrir y Guardar siguen a Windows, no al tema de dAHKxodus. En un tema oscuro, las barras de desplazamiento y casillas de los cuadros se vuelven oscuras desde el siguiente inicio.
 - La lista Recientes junto a Abrir en la cinta no empieza a leer un documento por adelantado, como lo hace la lista Recientes del menú Archivo cuando el puntero se detiene en una entrada.

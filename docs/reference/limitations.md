@@ -15,7 +15,7 @@ dAHKxodus is a preview: most of what a word processor needs is there, and some i
 
 ## Interface
 
-- In Spanish, the status bar's running text and the comment cards' buttons are still in English.
+- In Spanish, the status bar's running text is still in English.
 - Windows' own message boxes and Open and Save dialogs follow Windows, not dAHKxodus's theme. In a darker theme, the dialogs' scroll bars and check boxes go dark from the next start.
 - The Recent box beside Open on the ribbon doesn't start reading a document early, as the File menu's Recent list does when the pointer rests on an entry.
 
