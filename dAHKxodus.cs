@@ -34,6 +34,7 @@
 #load "host\PrintPages.cs"
 #load "host\MarkupPdf.cs"
 #load "host\OpenDialog.cs"
+#load "host\Theme.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -79,6 +80,7 @@ var ui = new Thread(() => {
         Application.ThreadException += (s, e) => MainForm.Log("UI exception: " + e.Exception);
         try { Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); } catch { }
         Application.EnableVisualStyles();
+        AppTheme.Current.SetColorMode();    // (host\Theme.cs: the darker themes, before any control)
         // Every window runs on this thread; the program ends with the last of them (MainForm.OnFormClosed).
         new MainForm(ahk, dir, start, measureOut).Show();
         Application.Run(new ApplicationContext());
@@ -237,6 +239,9 @@ class MainForm : Form {
         // (back in the window: Headline Case's word lists again, if the file was edited meanwhile)
         // (and Find's options, which another window may have changed)
         Activated += (s, e) => { if (pageReady) { SendHeadlineLists(); SendFindOptions(); } };
+        // (View > Theme: the title bar, and the browser's own background until the page paints, in the theme's colors)
+        HandleCreated += (s, e) => AppTheme.Current.PaintTitleBar(Handle);
+        web.DefaultBackgroundColor = AppTheme.Current.Desk;
     }
 
     async Task Init() {
@@ -299,6 +304,8 @@ class MainForm : Form {
                 var value = Settings.Get("View", key);
                 if (value != "") query.Add(key.ToLowerInvariant() + "=" + Uri.EscapeDataString(value));
             }
+        // (View > Theme: from the first paint, no flash of the light ribbon; a measure run keeps Light)
+        if (measureOut == "" && AppTheme.Current.Dark) query.Add("theme=" + AppTheme.Current.Name);
         cw.Navigate("https://app.example/index.html" + (query.Count == 0 ? "" : "?" + string.Join("&", query)));
     }
 
@@ -447,6 +454,15 @@ class MainForm : Form {
         Send(new { type = "fonts", names = installedFonts, recent, captionLabels, returnAddress });
     }
 
+    // View > Theme chosen (here or in another window): the title bar, the browser's background, and the page if it
+    // didn't choose it itself.
+    void ApplyTheme(bool tellPage) {
+        var theme = AppTheme.Current;
+        theme.PaintTitleBar(Handle);
+        web.DefaultBackgroundColor = theme.Desk;
+        if (tellPage && pageReady) Send(new { type = "theme", name = theme.Name });
+    }
+
     // The labels the page adds to the ribbon, in the user's language.
     void SendUi() => Send(new {
         type = "ui", units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
@@ -474,6 +490,8 @@ class MainForm : Form {
         hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"),
         myButtons = Lang.T("page.myButtons"), ribbonButtons = Lang.T("page.ribbonButtons"), ribbonButtonsTip = Lang.T("page.ribbonButtonsTip"),
         buttonMissing = Lang.T("page.buttonMissing"),
+        theme = Lang.T("page.theme"), themeTip = Lang.T("page.themeTip"),
+        themes = AppTheme.All.Select(t => new { name = t.Name, label = t.Label }).ToArray(),
         keyCut = Lang.T("page.keyCut"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),
         keyDocStart = Lang.T("page.keyDocStart"), keyDocEnd = Lang.T("page.keyDocEnd"),
         keyPrevPage = Lang.T("page.keyPrevPage"), keyNextPage = Lang.T("page.keyNextPage"),
@@ -1478,6 +1496,11 @@ class MainForm : Form {
                     if (measureOut != "") { Log("find options (measure run, not kept): " + Str("options")); break; }
                     sentFindOptions = Str("options");
                     Settings.Set("Find", "Options", sentFindOptions);
+                    break;
+                case "theme":    // View > Theme: kept, and every window takes it (the host's dialogs: from the next start)
+                    if (measureOut != "") { Log("theme (measure run, not kept): " + Str("name")); break; }
+                    Settings.Set("View", "Theme", AppTheme.Named(Str("name")).Name);
+                    foreach (var w in Windows.ToList()) w.ApplyTheme(w != this);
                     break;
                 case "listDefaults":    // List levels > Also for new documents: [Lists] Defaults, for every window
                     if (measureOut != "") { Log("list defaults (measure run, not kept): " + Str("levels")); break; }

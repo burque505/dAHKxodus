@@ -328,5 +328,15 @@
   "compare.formats": "{0} formatting changes",
   "page.compareGroup": "Compare",
   "page.compare": "⇄ Compare…",
-  "page.compareTip": "Compare two versions of a document: the differences show as tracked changes in a new document"
+  "page.compareTip": "Compare two versions of a document: the differences show as tracked changes in a new document",
+  "page.theme": "Theme",
+  "page.themeTip": "The window's colors: the ribbon, the panes and the title bar (the page stays white, as it prints; the dialogs follow from the next start)",
+  "theme.light": "Light",
+  "theme.dark": "Dark",
+  "theme.teal": "Teal",
+  "theme.navy": "Navy",
+  "theme.forest": "Forest",
+  "theme.plum": "Plum",
+  "theme.burgundy": "Burgundy",
+  "theme.bronze": "Bronze"
 }
