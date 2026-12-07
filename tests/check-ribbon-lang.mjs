@@ -38,6 +38,9 @@ for (const mode of [{}, { wildcards: true }, { regex: true }])
 // (and the status line's texts the ribbon writes from code)
 const { RIBBON_STATUS_TEXTS, RIBBON_LOADER_STAGES, RIBBON_LOADER_FEATURES } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-chrome.js")).href);
 for (const t of Object.values(RIBBON_STATUS_TEXTS ?? {})) FIND_TEXTS.add(t);
+// (and the rail's command names, "last op")
+const { RIBBON_OP_TEXTS } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-chrome.js")).href);
+for (const t of RIBBON_OP_TEXTS ?? []) FIND_TEXTS.add(t);
 // (and the loading screen's stages and feature cards, written from code)
 for (const item of [...(RIBBON_LOADER_STAGES ?? []), ...(RIBBON_LOADER_FEATURES ?? [])])
   for (const t of [item.title, item.copy, item.label]) if (t) FIND_TEXTS.add(t);

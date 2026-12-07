@@ -3,7 +3,7 @@
 # together with web\package-lock.json.
 repo=https://github.com/burque505/Docxodus
 branch=integration/m2
-commit=eefa7928b7cd017d78cefbdea87983aa5f0bed0d
+commit=1f086825d61708099b83ee94ac55cc1425c0dcd8
 # SHA-256 of web\vendor\docxodus-0.0.0.tgz, the npm package web\package-lock.json was made from. The WASM build is not
 # byte-for-byte repeatable, so a rebuild of the same commit may differ: then npm install changes package-lock.json too.
-npm-sha256=ae3f823847b5c589eb5d928fbcc4a66233efbff5fef94eb6e38cc128c175c42d
+npm-sha256=da2463252d9c7e9d9874a7fc0a2ff6459e18481144be360b071de28cb41112de
