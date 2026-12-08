@@ -1612,6 +1612,7 @@ const ui = {
 // each open: the ribbon rebuilds some lists then (the styles).
 function relabel() {
   if (!ribbon) return;
+  ribbon.setLocale(ui.locale);    // (the comment cards' dates, in the user's language; before setLabels redraws them)
   ribbon.setLabels(ui.ribbon ?? {});
   if (ui.units) ribbon.setMeasurementUnit(ui.units);    // the Paragraph dialog's indents: "in" or "cm" (lang\<code>.json)
   // Legal numbering's key (AhkWord's), shown where the palette reads a control's keys: its title's end.

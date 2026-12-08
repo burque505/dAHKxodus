@@ -471,7 +471,7 @@ class MainForm : Form {
 
     // The labels the page adds to the ribbon, in the user's language.
     void SendUi() => Send(new {
-        type = "ui", units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
+        type = "ui", locale = Lang.Locale, units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
         ahk = Lang.T("page.ahk"), ahkTip = Lang.T("page.ahkTip"), macros = Lang.T("page.macros"), macrosTip = Lang.T("page.macrosTip"),
         close = Lang.T("page.close"), closeTip = Lang.T("page.closeTip"), hint = Lang.T("page.hint"),
         closeDocument = Lang.T("page.closeDocument"), closeDocumentTip = Lang.T("page.closeDocumentTip"),
@@ -1503,7 +1503,7 @@ class MainForm : Form {
                     sentFindOptions = Str("options");
                     Settings.Set("Find", "Options", sentFindOptions);
                     break;
-                case "theme":    // View > Theme: kept, and every window takes it (the host's dialogs: from the next start)
+                case "theme":    // View > Theme: kept, and every window takes it (the host's dialogs as each one opens)
                     if (measureOut != "") { Log("theme (measure run, not kept): " + Str("name")); break; }
                     SetTheme(AppTheme.Named(Str("name")), this);
                     break;

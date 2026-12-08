@@ -50,6 +50,10 @@ public static class Lang {
 
     /// The ribbon's own text in this language: lang\<code>.ribbon.json, keyed by the ribbon's English ({} for English,
     /// or when there is no such file: the ribbon then stays English).
+    /// The language the page writes dates in (the comment cards'): this language, in the variant of Windows's
+    /// regional format when that is the same language ("es-MX"), else the language alone ("es").
+    public static string Locale => CultureInfo.CurrentCulture.TwoLetterISOLanguageName == Code ? CultureInfo.CurrentCulture.Name : Code;
+
     public static Dictionary<string, string> Ribbon() => Table("ribbon");
 
     /// Word's words in a PDF showing markup, in this language: lang\<code>.markup.json, keyed by Word's English (the
