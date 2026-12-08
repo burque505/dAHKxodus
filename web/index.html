@@ -267,6 +267,7 @@ async function openBytes(bytes, name) {
     post({ type: "log", text: `open profile (${engineKind}): engine ${ms(engine)} ms of ${ms(opened - t)} ms; ${top.join("; ")}` });
     if (engineKind.startsWith("native")) post({ type: "engineStats" });
   }
+  watchSlowWork();
   loader.done();
   await frame();
   const painted = performance.now();
@@ -1627,15 +1628,71 @@ function watchRemounts() {
         p.n++; p.ms += m.duration;
       }
       performance.clearMeasures();
-      if (!phases.remount) return;    // (a refit that found nothing to do)
+      if (!phases.remount && !phases["refit:slice"]) return;    // (a refit that found nothing to do)
       const list = Object.entries(phases).map(([k, p]) => `${k} ${p.n > 1 ? `${p.n}x ` : ""}${Math.round(p.ms)}`);
-      // (and how many body units the rebuild rendered again: the rest kept their HTML, the unit cache)
-      const r = ribbon?.editor?.lastPageRebuild;
-      const units = r ? (r.whole ? " (whole render)" : ` (units rendered ${r.rendered} of ${r.units})`) : "";
-      post({ type: "log", text: `remount phases (ms): ${list.join("; ")}${units}` });
+      // (and how many body units the rebuild rendered again: the rest kept their HTML, the unit cache;
+      // after an overfilled page, how many pages were laid out again, or why the whole document was)
+      const editor = ribbon?.editor, r = editor?.lastPageRebuild;
+      const units = r ? (r.whole ? " (whole render)" : r.pages && !phases.remount
+        ? ` (pages laid out again: ${r.pages}; units rendered ${r.rendered} of ${r.units})`
+        : ` (units rendered ${r.rendered} of ${r.units})`) : "";
+      const skip = phases.remount && editor?.lastPageSliceSkip ? ` (whole layout: ${editor.lastPageSliceSkip})` : "";
+      post({ type: "log", text: `${phases.remount ? "remount" : "refit"} phases (ms): ${list.join("; ")}${units}${skip}` });
     }, 0);
   });
   remountWatch.observe({ type: "measure" });
+}
+// (Profiling edits: after the open, any stretch of half a second or more the page was busy (a long task: a font change,
+// an Undo) is logged with the engine calls and editor phases that ran in it: "slow (ms): busy 4210; engine 2900:
+// Undo 1x 1800, ListComments 2x 600; phases remount 900, ...". Each engine call costs two clock reads.)
+let slowWatch = null;
+let lastAction = null;    // { name, at }: the last ribbon command (onCommand) or shortcut key, to say what was slow
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.altKey) || ["Control", "Alt", "Shift"].includes(e.key)) return;
+  lastAction = { name: `${e.ctrlKey ? "Ctrl+" : ""}${e.altKey ? "Alt+" : ""}${e.shiftKey ? "Shift+" : ""}${e.key.length === 1 ? e.key.toUpperCase() : e.key}`, at: performance.now() };
+}, true);
+function watchSlowWork() {
+  const bridge = ribbon?.exports?.DocxSessionBridge;
+  if (slowWatch || !bridge || typeof PerformanceObserver === "undefined"
+      || !PerformanceObserver.supportedEntryTypes?.includes("longtask")) return;
+  const calls = [], measures = [];    // { name, start, ms }, the last few seconds' worth
+  for (const k of Object.keys(bridge)) {
+    const f = bridge[k];
+    if (typeof f !== "function") continue;
+    bridge[k] = (...a) => {
+      const s = performance.now();
+      try { return f(...a); } finally {
+        calls.push({ name: k, start: s, ms: performance.now() - s });
+        if (calls.length > 5000) calls.splice(0, 2500);
+      }
+    };
+  }
+  const sum = (items, from, to) => {
+    const by = {};
+    for (const c of items) if (c.start >= from && c.start <= to) { const b = by[c.name] ??= { n: 0, ms: 0 }; b.n++; b.ms += c.ms; }
+    return Object.entries(by).sort((a, b) => b[1].ms - a[1].ms);
+  };
+  const list = (entries, top) => entries.slice(0, top).map(([k, b]) => `${k} ${b.n > 1 ? `${b.n}x ` : ""}${Math.round(b.ms)}`).join(", ");
+  new PerformanceObserver((l) => {
+    for (const m of l.getEntries()) if (m.name.startsWith("docx:")) measures.push({ name: m.name.slice(5), start: m.startTime, ms: m.duration });
+    if (measures.length > 5000) measures.splice(0, 2500);
+  }).observe({ type: "measure" });
+  slowWatch = new PerformanceObserver((l) => {
+    for (const task of l.getEntries()) {
+      if (task.duration < 500) continue;
+      const from = task.startTime, to = from + task.duration;
+      const engine = sum(calls, from, to), phases = sum(measures, from, to);
+      const engineMs = engine.reduce((s, [, b]) => s + b.ms, 0);
+      // (what started it: a command or shortcut from just before the task to its end)
+      const op = lastAction && lastAction.at >= from - 2000 && lastAction.at <= to ? ` (${lastAction.name})` : "";
+      post({ type: "log", text: `slow (ms)${op}: busy ${Math.round(task.duration)}; engine ${Math.round(engineMs)}: ${list(engine, 8) || "none"}`
+        + (phases.length ? `; phases ${list(phases, 12)}` : "") });
+    }
+    const keep = performance.now() - 30000;
+    while (calls.length && calls[0].start < keep) calls.shift();
+    while (measures.length && measures[0].start < keep) measures.shift();
+  });
+  slowWatch.observe({ type: "longtask" });
 }
 
 // The ribbon's text in the user's language: its own (lang\<code>.ribbon.json, from the host; {} is English), and the
@@ -3065,6 +3122,7 @@ ribbon = mountRibbon("#app", {
   onOpen: () => ribbon && addAhkButton(),
   // Scripts' Command event (a macro recorder's source later), and TextChanged after a command.
   onCommand: (label, ms, command) => {
+    lastAction = { name: label, at: performance.now() };
     post({ type: "command", label, name: command?.name ?? "", ...(command ? { args: command.args } : {}) });
     textChanged();
     if (recorder.on) recordCommand(label, command);
