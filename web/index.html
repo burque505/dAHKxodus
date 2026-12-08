@@ -259,6 +259,7 @@ async function openBytes(bytes, name) {
   // (in the order they first ran; a phase run more than once shows its count)
   const phaseList = Object.entries(phases).map(([k, p]) => `${k} ${p.n > 1 ? `${p.n}x ` : ""}${ms(p.ms)}`);
   if (phaseList.length) post({ type: "log", text: `open phases (ms): ${phaseList.join("; ")}` });
+  watchRemounts();
   if (bridge) {
     Object.assign(bridge, originals);
     const engine = Object.values(calls).reduce((s, c) => s + c.ms, 0);
@@ -1607,6 +1608,33 @@ const ui = {
   compareGroup: "Compare", compare: "⇄ Compare…",
   compareTip: "Compare two versions of a document: the differences show as tracked changes in a new document",
 };
+// (Profiling edits, M13: after the open, every whole-document remount the editor does is logged with its parts:
+// "remount phases (ms): refit 812; remount 790; remount:render 301; mount:paginate 402; ...". The spans cost a
+// performance.measure each, only around remounts and refits.)
+let remountWatch = null;
+function watchRemounts() {
+  globalThis.docxodusTiming = true;
+  if (remountWatch || typeof PerformanceObserver === "undefined") return;
+  let timer = 0;
+  remountWatch = new PerformanceObserver((list) => {
+    if (!list.getEntries().some((e) => e.name === "docx:remount" || e.name === "docx:refit")) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const phases = {};
+      for (const m of performance.getEntriesByType("measure")) {
+        if (!m.name.startsWith("docx:")) continue;
+        const p = phases[m.name.slice(5)] ??= { n: 0, ms: 0 };
+        p.n++; p.ms += m.duration;
+      }
+      performance.clearMeasures();
+      if (!phases.remount) return;    // (a refit that found nothing to do)
+      const list = Object.entries(phases).map(([k, p]) => `${k} ${p.n > 1 ? `${p.n}x ` : ""}${Math.round(p.ms)}`);
+      post({ type: "log", text: `remount phases (ms): ${list.join("; ")}` });
+    }, 0);
+  });
+  remountWatch.observe({ type: "measure" });
+}
+
 // The ribbon's text in the user's language: its own (lang\<code>.ribbon.json, from the host; {} is English), and the
 // help line under it, which the host gives whole (a sentence translated word by word would read badly). Again after
 // each open: the ribbon rebuilds some lists then (the styles).
