@@ -292,6 +292,10 @@ class MainForm : Form {
         if (!string.IsNullOrEmpty(engine)) query.Add("engine=" + Uri.EscapeDataString(engine));
         if (Environment.GetEnvironmentVariable("DAHKXODUS_VERIFY") == "1") query.Add("verify=1");    // (both engines, compared)
         if (Environment.GetEnvironmentVariable("DAHKXODUS_AHEAD") == "0") query.Add("ahead=0");    // (no rendering ahead, to compare)
+        // (log busy stretches from this many ms, not 500: DAHKXODUS_SLOW, or settings.ini's [Log] SlowMs on a portable)
+        var slow = Environment.GetEnvironmentVariable("DAHKXODUS_SLOW");
+        if (string.IsNullOrEmpty(slow)) slow = Settings.Get("Log", "SlowMs");
+        if (!string.IsNullOrEmpty(slow)) query.Add("slow=" + Uri.EscapeDataString(slow));
         var (user, initials, from) = UserIdentity.Read();
         Log($"user \"{user}\"{(initials == "" ? "" : $" ({initials})")} from {from}; language {Lang.Code}");
         query.Add("user=" + Uri.EscapeDataString(user));
