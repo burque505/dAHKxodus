@@ -182,8 +182,6 @@
   "merge.save": "&Save",
   "merge.delete": "&Delete",
   "merge.ok": "Merge",
-  "merge.skip": "Without merging",
-  "merge.hintTemplate": "The new document gets these values in place of its fields. Without merging: it keeps the fields. Records keep values for next time.",
   "merge.hint": "A new document gets these values in place of the fields; this one stays as it is. Records keep values for next time.",
   "merge.folder": "Records folder",
   "merge.none": "This document has no merge fields, placeholders ({{Name}}, <<Name>>) or named content controls to fill.",

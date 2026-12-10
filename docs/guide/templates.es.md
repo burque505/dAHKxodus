@@ -23,7 +23,7 @@ Un fragmento es un archivo `.html` en `%APPDATA%\dAHKxodus\Snippets` (modo porta
 
 ## Combinación de correspondencia
 
-Una plantilla con campos que rellenar, abierta como documento nuevo (**Nuevo a partir de plantilla**, o **Nuevo** con una plantilla elegida en Configuración), muestra primero el cuadro **Combinar correspondencia**: un cuadro por campo, y una casilla para un campo sí/no que comprueba un IF. **Combinar** los rellena; **Sin combinar** conserva los campos. **Archivo > Combinar correspondencia…** hace lo mismo con el documento abierto, como documento nuevo (el abierto queda como está).
+Una plantilla con campos que rellenar, abierta como documento nuevo (**Nuevo a partir de plantilla**, o **Nuevo** con una plantilla elegida en Configuración), se abre con sus campos, tal como los tiene la plantilla. **Archivo > Combinar correspondencia…** los rellena cuando usted quiera: su cuadro tiene un cuadro por campo, y una casilla para un campo sí/no que comprueba un IF. **Combinar** crea un documento nuevo con los valores (el abierto queda como está). Hasta que se guarda el documento nuevo, la combinación usa el origen de datos, las correspondencias de campos y el patrón de nombres de archivo de la plantilla; al guardarlo por primera vez, los conserva.
 
 ### Los campos que rellena
 

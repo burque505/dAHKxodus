@@ -1644,7 +1644,9 @@ function watchRemounts() {
 }
 // (Profiling edits: after the open, any stretch of half a second or more the page was busy (a long task: a font change,
 // an Undo) is logged with the engine calls and editor phases that ran in it: "slow (ms): busy 4210; engine 2900:
-// Undo 1x 1800, ListComments 2x 600; phases remount 900, ...". Each engine call costs two clock reads.)
+// Undo 1x 1800, ListComments 2x 600; phases remount 900, ...". Each engine call costs two clock reads. To profile a
+// fast PC, DAHKXODUS_SLOW=<ms> (?slow=) logs from that many ms, with every phase.)
+const SLOW_MS = Number(new URLSearchParams(location.search).get("slow")) || 500;
 let slowWatch = null;
 let lastAction = null;    // { name, at }: the last ribbon command (onCommand) or shortcut key, to say what was slow
 document.addEventListener("keydown", (e) => {
@@ -1679,14 +1681,14 @@ function watchSlowWork() {
   }).observe({ type: "measure" });
   slowWatch = new PerformanceObserver((l) => {
     for (const task of l.getEntries()) {
-      if (task.duration < 500) continue;
+      if (task.duration < SLOW_MS) continue;
       const from = task.startTime, to = from + task.duration;
       const engine = sum(calls, from, to), phases = sum(measures, from, to);
       const engineMs = engine.reduce((s, [, b]) => s + b.ms, 0);
       // (what started it: a command or shortcut from just before the task to its end)
       const op = lastAction && lastAction.at >= from - 2000 && lastAction.at <= to ? ` (${lastAction.name})` : "";
       post({ type: "log", text: `slow (ms)${op}: busy ${Math.round(task.duration)}; engine ${Math.round(engineMs)}: ${list(engine, 8) || "none"}`
-        + (phases.length ? `; phases ${list(phases, 12)}` : "") });
+        + (phases.length ? `; phases ${list(phases, SLOW_MS < 500 ? 40 : 12)}` : "") });
     }
     const keep = performance.now() - 30000;
     while (calls.length && calls[0].start < keep) calls.shift();

@@ -1,4 +1,4 @@
-// The Mail Merge dialog (New from Template on a template with fields, File > Mail Merge...): a box per field
+// The Mail Merge dialog (File > Mail Merge..., a script's Doc.Merge()): a box per field
 // (host\Merge.cs finds them), a check box for a yes/no one an IF tests, saved records (the values as a JSON file in
 // the Records folder beside settings.ini), and a data source (host\MergeData.cs): a list of rows whose columns fill
 // the fields they match, shown a row at a time in the boxes, merged as the row shown, all rows in one document, a file
@@ -103,7 +103,7 @@ public sealed class MergeDialog : Form {
     public List<Dictionary<string, string>> Rows { get; } = new();
 
     /// templateKey: the template's (or document's) name, under which its data source and matches are remembered.
-    public MergeDialog(string documentName, List<MergeFieldInfo> fields, bool fromTemplate, string templateKey = "") {
+    public MergeDialog(string documentName, List<MergeFieldInfo> fields, string templateKey = "") {
         AppTheme.Dress(this);    // (host\Theme.cs: the dialog in the theme)
         this.fields = fields;
         this.templateKey = templateKey != "" ? templateKey : documentName;
@@ -192,11 +192,11 @@ public sealed class MergeDialog : Form {
         patternLabel.Visible = pattern.Visible = false;
         outputRow.Controls.AddRange([new Label { Text = Lang.T("mergeData.output"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 6, 0) }, output, patternLabel, pattern]);
         var note = new Label {
-            Text = Lang.T(fromTemplate ? "merge.hintTemplate" : "merge.hint"), AutoSize = true, MaximumSize = new Size(620, 0),
+            Text = Lang.T("merge.hint"), AutoSize = true, MaximumSize = new Size(620, 0),
             ForeColor = SystemColors.GrayText, Dock = DockStyle.Top, Margin = new Padding(0, 8, 0, 0),
         };
         var ok = new Button { Text = Lang.T("merge.ok"), DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(88, 0) };
-        var cancel = new Button { Text = Lang.T(fromTemplate ? "merge.skip" : "settings.cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(88, 0) };
+        var cancel = new Button { Text = Lang.T("settings.cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(88, 0) };
         var folder = new LinkLabel { Text = Lang.T("merge.folder"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 0, 0) };
         folder.LinkClicked += (s, e) => {
             try {
