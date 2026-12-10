@@ -606,9 +606,15 @@ public static class Merge {
                 yield return (m.Groups[1].Value, m.Groups[2].Value);
     }
 
-    // A Jinja template ({% ... %} anywhere): its {{ }} are expressions for dAHKxodusPro, not placeholders.
+    /// An extension's own template language (e.g. Jinja in dAHKxodus Pro, dax_extensions.cs): whether a paragraph's text
+    /// is written in it. A document with such a paragraph is the extension's template, as one with {% %} anywhere is.
+    public static Func<string, bool>? IsTemplateText;
+
+    // A Jinja template ({% ... %} anywhere, or a paragraph an extension says is its own, IsTemplateText): its {{ }} are
+    // expressions for an extension (e.g. dAHKxodus Pro), not placeholders.
     static bool IsJinja(WordprocessingDocument doc) =>
-        Parts(doc).Any(part => Load(part).Descendants(P).Any(p => Regex.IsMatch(ParagraphText(p).text, @"\{%.*?%\}")));
+        Parts(doc).Any(part => Load(part).Descendants(P).Any(p => ParagraphText(p).text is var text
+            && (Regex.IsMatch(text, @"\{%.*?%\}") || IsTemplateText?.Invoke(text) == true)));
 
     // A paragraph's text from its own runs (not a field's code), with each character's run.
     static (string text, List<(XElement t, int index)> map) ParagraphText(XElement p) {

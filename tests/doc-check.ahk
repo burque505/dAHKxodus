@@ -45,6 +45,14 @@ try {
     ; (an extension's command, as a Doc call: the measure run's own, host\Extensions.cs)
     Check("extension command", names.Has("measureExtension") && names["measureExtension"].Group = "extension"
         && Doc.MeasureExtension() = true, names.Has("measureExtension") ? "listed" : "not listed")
+    ; (one that takes arguments and answers a value; a refusal comes as a DocError with the extension's code)
+    callArgs := names.Has("measureExtensionCall") ? names["measureExtensionCall"].Args : []
+    try r := Doc.MeasureExtensionCall("abc", {one: 1, two: 2})
+    catch as e
+        r := {text: e.Message, values: "", bytes: ""}
+    Check("extension call", callArgs.Length = 2 && callArgs[2] = "values?" && r.text = "abc" && r.values = 2 && r.bytes = true,
+        r.text " " r.values " " r.bytes)
+    Check("extension call refused", ErrorCode(() => Doc.MeasureExtensionCall("refuse")) = "refused")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 

@@ -261,6 +261,16 @@ class MainForm : Form {
             Log($"measure: extension command ran on {w.DocumentName} ({bytes?.Length ?? 0:N0} bytes)");
             w.Send(new { type = "measureReply", what = "extension", ok = bytes is { Length: > 0 } });
         }) { Tip = "A measure run's extension command.", FileMenu = true, Tab = "mailings", Group = "Measure" });
+        // (and one that takes a script's arguments and answers a value: tests\doc-check.ahk calls it)
+        if (measureOut != "") AddCommand(new("measureExtensionCall", "Measure extension call", w => Task.CompletedTask) {
+            Args = ["text", "values?"], Returns = "{text, values (how many), bytes (whether the document was read)}",
+            Call = async (w, args) => {
+                var text = args["text"]?.ToString() ?? "";
+                if (text == "refuse") throw new ExtensionCallError("refused", "measureExtensionCall: refused, as asked");
+                var bytes = await w.DocumentBytesAsync();
+                return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
+            },
+        });
         var cw = web.CoreWebView2;
         // The browser's own keys (Ctrl+S saves the page, Ctrl+P prints it, F5 reloads it, Ctrl+N opens a browser window,
         // ...) are off: the page gets those keys and acts as a word processor does. Editing keys are not affected.
@@ -965,6 +975,16 @@ class MainForm : Form {
     /// A new untitled document from a .docx's bytes: in a new window, or in this one if it holds only an untouched new
     /// document (as a mail merge's result).
     public void OpenNewDocument(byte[] bytes) => OpenMerged(bytes);
+    /// This window's document replaced by a new untitled one from a .docx's bytes, as a script's Doc.Merge does (the
+    /// script goes on with it): the user is asked first to save unsaved changes, as New asks. True once it is in the
+    /// editor; false when the user kept the document.
+    public async Task<bool> ReplaceDocumentAsync(byte[] bytes) {
+        if (!await CanDiscard(hooks: false)) return false;
+        var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+        File.WriteAllBytes(temp, bytes);
+        MergedFiles.Add(temp);
+        return await WaitForDocument(() => OpenFile(temp, quiet: true, asNew: true));
+    }
     /// A line on the status bar.
     public void ShowStatus(string text) => SendStatus(text);
     /// A dialog of the extension's own: show opens it with this window as its owner. Meanwhile, as for dAHKxodus's own
@@ -2193,8 +2213,9 @@ class MainForm : Form {
                 foreach (var c in ExtensionCommands.Where(c => !editorNames.Contains(c.Name)))
                     list.Add(new JsonObject {
                         ["name"] = c.Name, ["group"] = "extension", ["description"] = c.Tip != "" ? c.Tip : c.Label,
-                        ["args"] = new JsonObject(), ["order"] = new JsonArray(),
-                        ["returns"] = "true once it has run; false when it could not (a dialog was up, or it failed)",
+                        ["args"] = new JsonObject(c.Args.Select(a => KeyValuePair.Create(a, (JsonNode?)(a.StartsWith("values") ? "object or string" : "string")))),
+                        ["order"] = new JsonArray(c.Args.Select(a => (JsonNode?)a).ToArray()),
+                        ["returns"] = c.Call != null ? c.Returns : "true once it has run; false when it could not (a dialog was up, or it failed)",
                     });
                 return Ok(list);
             case "new":
@@ -2233,11 +2254,7 @@ class MainForm : Form {
                     if (filled == null) return Ok(false);
                 }
                 // (this window's document becomes the merged one, untitled: the script goes on with it)
-                if (!await CanDiscard(hooks: false)) return Ok(false);
-                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
-                File.WriteAllBytes(temp, filled);
-                MergedFiles.Add(temp);
-                return Ok(await WaitForDocument(() => OpenFile(temp, quiet: true, asNew: true)));
+                return Ok(await ReplaceDocumentAsync(filled));
             }
             case "open":
                 NotAsking();
@@ -2383,7 +2400,15 @@ class MainForm : Form {
         // An extension's command (one with an editor command's name stays the editor's).
         if (FindExtensionCommand(name) is { } extension && !(await EditorCommandNamesAsync()).Contains(name)) {
             NotAsking();
-            return Ok(await RunExtensionCommandAsync(extension.Name));
+            if (extension.Call == null) return Ok(await RunExtensionCommandAsync(extension.Name));
+            Log("extension: " + extension.Name + " (a script's call)");
+            // (out of the call's message first, as Merge's dialog: a dialog the command shows is then an ordinary one)
+            await Task.Yield();
+            try {
+                return Ok(await extension.Call(this, args));
+            } catch (ExtensionCallError ex) {
+                throw new ScriptError(ex.Code, ex.Message);
+            }
         }
         // An editor command: the page runs it (ribbon.exec) and answers {result} or {error, code}; a command that takes
         // a while (paste) answers when it is done.
