@@ -182,8 +182,6 @@
   "merge.save": "&Guardar",
   "merge.delete": "&Eliminar",
   "merge.ok": "Combinar",
-  "merge.skip": "Sin combinar",
-  "merge.hintTemplate": "El documento nuevo recibe estos valores en lugar de sus campos. Sin combinar: conserva los campos. Los registros guardan valores para otra vez.",
   "merge.hint": "Un documento nuevo recibe estos valores en lugar de los campos; este queda como está. Los registros guardan valores para otra vez.",
   "merge.folder": "Carpeta de registros",
   "merge.none": "Este documento no tiene campos de combinación, marcadores ({{Name}}, <<Name>>) ni controles de contenido con nombre que rellenar.",

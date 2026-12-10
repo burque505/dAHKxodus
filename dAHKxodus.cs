@@ -155,6 +155,9 @@ class MainForm : Form {
     string importedFrom = "";
     // A new document's own name until it is saved (Review > Compare's "Compare Result 1.docx"); "" for untitled.
     string newName = "";
+    // The template a new, untitled document was started from (its name, no extension): until the document is saved, its
+    // mail merge settings (data source, field matches, file-name pattern) are the template's. "" for anything else.
+    string templateKey = "";
     bool fromFile;  // the document came from a file (a template, a merge, a Compare result): not an untouched blank
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
     // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
@@ -580,14 +583,15 @@ class MainForm : Form {
     // False when the file can't be read (the user is told, unless quiet); else the page is opening it. asNew: the file
     // is a template (or a document used as one) to start a new, untitled document from; the file itself stays as it is.
     // A template opened to edit comes to the page as a document too, and goes back to a template when saved (WriteDocument).
-    // A new document from a template with fields to fill (host\Merge.cs) asks for their values first, unless quiet (the
-    // dialog: "Without merging" keeps the fields); values given (a script's): filled with those, no dialog.
-    bool OpenFile(string path, bool quiet = false, bool asNew = false, Dictionary<string, string>? values = null, bool askMerge = true) {
+    // A new document from a template with fields to fill (host\Merge.cs) shows the template, fields and all: the user
+    // fills them when ready (File > Mail Merge..., the Mailings tab); values given (a script's): filled with those.
+    bool OpenFile(string path, bool quiet = false, bool asNew = false, Dictionary<string, string>? values = null) {
         byte[] bytes;
         string? resultName = null;
+        var merged = false;
         try {
             bytes = File.ReadAllBytes(path);
-            if (MergedFiles.Remove(path)) { askMerge = false; try { File.Delete(path); } catch (IOException) { } }
+            if (MergedFiles.Remove(path)) { merged = true; try { File.Delete(path); } catch (IOException) { } }
             ResultNames.Remove(path, out resultName);
         } catch (Exception ex) {
             Log($"open {path} failed: {ex.Message}");
@@ -610,15 +614,6 @@ class MainForm : Form {
         }
         if (asNew || Templates.IsTemplate(path)) bytes = Templates.ToDocument(bytes);
         if (asNew && values != null) bytes = Merge.Fill(bytes, values);
-        else if (asNew && askMerge && !quiet && measureOut == "" && Merge.Scan(bytes) is { Count: > 0 } fields) {
-            // (the dialog runs its own loop: not inside the page's message)
-            BeginInvoke(() => {
-                var filled = AskMerge(bytes, fields, Path.GetFileNameWithoutExtension(path), fromTemplate: true, out var written);
-                if (written) StartBlank();    // (files written: this window starts blank)
-                else Deliver(filled ?? bytes);
-            });
-            return true;
-        }
         Deliver(bytes);
         return true;
 
@@ -627,6 +622,8 @@ class MainForm : Form {
             current = asNew || imported ? "" : Path.GetFullPath(path);
             importedFrom = imported ? Path.GetFullPath(path) : "";
             newName = asNew ? resultName ?? "" : "";
+            // (a merge's result is not from a template: its temp file's name means nothing)
+            templateKey = asNew && !merged ? Path.GetFileNameWithoutExtension(path) : "";
             fromFile = true;
             importNotice = imported;
             privacy = Privacy.Removes(bytes);
@@ -654,11 +651,11 @@ class MainForm : Form {
 
     // The dialog: the document to open (the values typed or the row shown; all rows in one document), or null when
     // the user chose not to merge or the merge went to files (written: true; PDFs go on being written after).
-    byte[]? AskMerge(byte[] bytes, List<MergeFieldInfo> fields, string name, bool fromTemplate, out bool written) {
+    byte[]? AskMerge(byte[] bytes, List<MergeFieldInfo> fields, string name, out bool written) {
         written = false;
         asking = true;
         try {
-            using var dlg = new MergeDialog(name, fields, fromTemplate, Path.GetFileNameWithoutExtension(name));
+            using var dlg = new MergeDialog(name, fields, Path.GetFileNameWithoutExtension(name));
             if (dlg.ShowDialog(this) != DialogResult.OK) { Log($"merge: {name} not merged"); return null; }
             switch (dlg.Output) {
                 case MergeOutput.CurrentRow:
@@ -761,13 +758,27 @@ class MainForm : Form {
             MessageBox.Show(this, Lang.T("merge.none"), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var filled = AskMerge(bytes, fields, DocName, fromTemplate: false, out _);
+        var filled = AskMerge(bytes, fields, MergeName, out _);
         if (filled == null) return;
         OpenMerged(filled);
     }
 
-    // The key the merge dialog keeps this document's data source under ([Merge Sources]).
-    string MergeKey => Path.GetFileNameWithoutExtension(DocName);
+    // The name the merge goes by (the dialog's title, merged files' default names): a new document's template's until
+    // it is saved, else the document's. The key its data source, field matches and file-name pattern are kept under
+    // ([Merge Sources] and the others) is that name without its extension.
+    string MergeName => current == "" && templateKey != "" ? templateKey : DocName;
+    string MergeKey => Path.GetFileNameWithoutExtension(MergeName);
+    static readonly string[] MergeSections = ["Merge Sources", "Merge Skipped", "Merge Field Lists", "Merge Match", "Merge Patterns"];
+
+    // A document from a template saved for the first time: it keeps the template's merge settings (Word keeps a
+    // template's data source in the document), unless its new name has a data source or field list of its own.
+    void KeepTemplateMergeSettings(string oldKey) {
+        var key = MergeKey;
+        if (oldKey == key || Settings.Get("Merge Sources", key, "") != "" || Settings.Get("Merge Field Lists", key, "") != "") return;
+        if (MergeSections.All(section => Settings.Get(section, oldKey, "") == "")) return;
+        foreach (var section in MergeSections) Settings.Set(section, key, Settings.Get(section, oldKey, ""));
+        Log($"merge: {Path.GetFileName(current)} keeps the merge settings of template {oldKey}");
+    }
 
     // Mailings > Select Recipients > Use an Existing List... (and the Merge Fields pane's Browse...): a data source for
     // this document (the merge dialog starts from it), its columns listed by the Merge Fields pane. It replaces a field
@@ -1010,7 +1021,7 @@ class MainForm : Form {
 
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
-        current = importedFrom = newName = ""; fromFile = false;
+        current = importedFrom = newName = templateKey = ""; fromFile = false;
         newMacro = false;
         dirty = recovered = false;
         ClearRecovery();
@@ -1185,8 +1196,11 @@ class MainForm : Form {
             MessageBox.Show(this, Lang.T("file.saveFailed", path, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         }
+        var mergeKeyBefore = templateKey != "" && current == "" ? MergeKey : "";
         current = Path.GetFullPath(path);
         importedFrom = "";
+        if (mergeKeyBefore != "") KeepTemplateMergeSettings(mergeKeyBefore);
+        templateKey = "";
         Log($"saved {Path.GetFileName(current)} ({bytes.Length:N0} bytes)");
         if (measureOut == "") { RecentFiles.Add(current); Everywhere(w => w.SendRecent()); }
         // The page marks the document saved (its ribbon's markSaved) and answers "dirty" false; the title loses its
@@ -1350,7 +1364,7 @@ class MainForm : Form {
                     documentWait?.TrySetResult(false);
                     documentWait = null;
                     if (!scriptOpen) MessageBox.Show(this, Lang.T("file.openFailed", DocName, Str("error")), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    current = importedFrom = newName = ""; fromFile = false;
+                    current = importedFrom = newName = templateKey = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
                     Send(new { type = "blank", name = Untitled });
@@ -2102,7 +2116,7 @@ class MainForm : Form {
                 if (template != "" && !File.Exists(template)) throw new ScriptError("refused", $"new: there is no template {template}");
                 var newValues = MergeValues(name, args);
                 if (!await CanDiscard(hooks: false)) return Ok(false);
-                return Ok(await WaitForDocument(() => { if (template == "") { StartBlank(); return true; } return OpenFile(template, quiet: true, asNew: true, newValues, askMerge: false); }));
+                return Ok(await WaitForDocument(() => { if (template == "") { StartBlank(); return true; } return OpenFile(template, quiet: true, asNew: true, newValues); }));
             case "mergeFields": {
                 var bytes = await SnapshotAsync() ?? throw new ScriptError("error", "mergeFields: the document could not be read");
                 return Ok(new JsonArray(Merge.Scan(bytes).Select(f => (JsonNode?)new JsonObject {
@@ -2121,7 +2135,7 @@ class MainForm : Form {
                 else {
                     var done = new TaskCompletionSource<byte[]?>();
                     var written = false;
-                    BeginInvoke(() => done.SetResult(AskMerge(bytes, fields, DocName, fromTemplate: false, out written)));
+                    BeginInvoke(() => done.SetResult(AskMerge(bytes, fields, MergeName, out written)));
                     filled = await done.Task;
                     if (written) return Ok(true);    // (to files: this window's document stays)
                     if (filled == null) return Ok(false);

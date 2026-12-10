@@ -23,7 +23,7 @@ A snippet is an `.html` file in `%APPDATA%\dAHKxodus\Snippets` (portable mode: `
 
 ## Mail merge
 
-A template with fields to fill, opened as a new document (**New from Template**, or **New** with a template set in Settings), first shows the **Mail Merge** dialog: a box for each field, and a check box for a yes/no field that an IF tests. **Merge** fills them; **Without merging** keeps the fields. **File > Mail Merge…** does the same for the document that is open, as a new document (the open one stays as it is).
+A template with fields to fill, opened as a new document (**New from Template**, or **New** with a template set in Settings), opens with its fields, as the template has them. **File > Mail Merge…** fills them when you are ready: its dialog has a box for each field, and a check box for a yes/no field that an IF tests. **Merge** makes a new document with the values (the open one stays as it is). Until the new document is saved, the merge uses the template's data source, field matches and file-name pattern; when it is first saved, it keeps them.
 
 ### The fields it fills
 
