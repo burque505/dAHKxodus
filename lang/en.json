@@ -172,8 +172,10 @@
 
   "templates.title": "New from Template",
   "templates.hint": "The new document is untitled: saving it asks for a name, and the template stays as it is.",
-  "templates.none": "There are no templates yet. Save a document as a template (File > Save as Template…), or copy .dotx files into:\n{0}",
+  "templates.none": "There are no templates yet. Save a document as a template (File > Save as Template…), or copy .dotx files into:\n{0}\nBrowse… starts from a template kept anywhere else.",
   "templates.folder": "Templates folder",
+  "templates.browse": "Browse…",
+  "templates.filterBrowse": "Word templates and documents (*.dotx;*.dotm;*.docx)|*.dotx;*.dotm;*.docx|All files (*.*)|*.*",
 
   "page.merge": "Mail Merge…",
   "page.mergeTip": "Fill this document's merge fields and placeholders, as a new document",

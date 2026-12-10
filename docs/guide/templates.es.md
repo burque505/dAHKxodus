@@ -4,7 +4,7 @@
 
 Una plantilla es un documento del que se parte para hacer otros: un membrete, un escrito, un formulario. dAHKxodus guarda las suyas en una carpeta **Templates**, `%APPDATA%\dAHKxodus\Templates` (modo portable: `data\Templates`): plantillas de Word (`.dotx`, `.dotm`) y documentos comunes (`.docx`).
 
-- **Archivo > Nuevo a partir de plantilla…** las lista e inicia un documento nuevo, sin título, a partir de la que usted elija. Su primer Guardar pide un nombre de .docx, así que la plantilla queda como estaba.
+- **Archivo > Nuevo a partir de plantilla…** las lista e inicia un documento nuevo, sin título, a partir de la que usted elija. Su primer Guardar pide un nombre de .docx, así que la plantilla queda como estaba. **Examinar…** parte de una plantilla guardada en cualquier otro lugar (un `.dotx`, `.dotm` o `.docx`); el cuadro recuerda su carpeta para la próxima vez.
 - **Configuración > Los documentos nuevos empiezan con** una plantilla de la carpeta hace que **Nuevo** (Ctrl+N) empiece con ella.
 - **Guardar como > Plantilla de Word (\*.dotx)** guarda el documento como plantilla (el cuadro empieza en la carpeta Templates).
 - **Archivo > Abrir** sobre una plantilla abre la plantilla misma, para cambiarla.

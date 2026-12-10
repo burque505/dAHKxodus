@@ -172,8 +172,10 @@
 
   "templates.title": "Nuevo a partir de plantilla",
   "templates.hint": "El documento nuevo no tiene nombre: al guardarlo se pide uno, y la plantilla queda como está.",
-  "templates.none": "Todavía no hay plantillas. Guarde un documento como plantilla (Archivo > Guardar como plantilla…) o copie archivos .dotx en:\n{0}",
+  "templates.none": "Todavía no hay plantillas. Guarde un documento como plantilla (Archivo > Guardar como plantilla…) o copie archivos .dotx en:\n{0}\nExaminar… parte de una plantilla guardada en cualquier otro lugar.",
   "templates.folder": "Carpeta de plantillas",
+  "templates.browse": "Examinar…",
+  "templates.filterBrowse": "Plantillas y documentos de Word (*.dotx;*.dotm;*.docx)|*.dotx;*.dotm;*.docx|Todos los archivos (*.*)|*.*",
 
   "page.merge": "Combinar correspondencia…",
   "page.mergeTip": "Rellenar los campos de combinación y marcadores de este documento, como documento nuevo",

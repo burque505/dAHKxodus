@@ -75,6 +75,8 @@ public static class Templates {
 }
 
 // File > New from Template...: the templates in the folder; OK (or a double-click) gives the chosen one's path.
+// Browse... picks a template (or a document to start from) kept anywhere else, its folder remembered for next time
+// ([Templates] BrowseFolder in settings.ini).
 public sealed class TemplateDialog : Form {
     readonly ListBox list = new() { Width = 360, Height = 220, IntegralHeight = false };
     readonly List<string> paths;
@@ -106,9 +108,12 @@ public sealed class TemplateDialog : Form {
         folder.LinkClicked += (s, e) => Templates.OpenFolder();
         var ok = new Button { Text = Lang.T("settings.ok"), DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(88, 0), Enabled = paths.Count > 0 };
         var cancel = new Button { Text = Lang.T("settings.cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(88, 0) };
+        var browse = new Button { Text = Lang.T("templates.browse"), AutoSize = true, MinimumSize = new Size(88, 0) };
+        browse.Click += (s, e) => Browse();
         var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 14, 0, 0) };
         buttons.Controls.Add(cancel);
         buttons.Controls.Add(ok);
+        buttons.Controls.Add(browse);
         var bottom = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -127,5 +132,19 @@ public sealed class TemplateDialog : Form {
             Chosen = paths[list.SelectedIndex];
             DialogResult = DialogResult.OK;
         };
+    }
+
+    // A template from anywhere: chosen, it is the one the new document starts from (the dialog closes as for OK).
+    void Browse() {
+        var last = Settings.Get("Templates", "BrowseFolder");
+        using var dlg = new OpenFileDialog {
+            Filter = Lang.T("templates.filterBrowse"), Title = Text,
+            InitialDirectory = last != "" && Directory.Exists(last) ? last : Directory.Exists(Templates.Folder) ? Templates.Folder : "",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var folder = Path.GetDirectoryName(dlg.FileName) ?? "";
+        if (!string.Equals(folder, last, StringComparison.OrdinalIgnoreCase)) Settings.Update(() => Settings.Set("Templates", "BrowseFolder", folder));
+        Chosen = dlg.FileName;
+        DialogResult = DialogResult.OK;
     }
 }
