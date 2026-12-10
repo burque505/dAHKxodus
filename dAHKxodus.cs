@@ -903,7 +903,7 @@ class MainForm : Form {
         NewFromTemplate(temp);
     }
 
-    // ---- Extensions (host\Extensions.cs; dax_extensions.cs sets them up: dAHKxodus Pro's features)
+    // ---- Extensions (host\Extensions.cs; dax_extensions.cs sets them up: an extension, e.g. dAHKxodus Pro)
 
     // The commands extensions added (AddCommand), for every window, in the order added.
     static readonly List<ExtensionCommand> ExtensionCommands = new();
@@ -916,7 +916,7 @@ class MainForm : Form {
     /// Call it from DaxExtensions.Started: each window calls that, and adding the same command again changes nothing.
     public static void AddCommand(ExtensionCommand command) {
         if (!System.Text.RegularExpressions.Regex.IsMatch(command.Name, "^[a-z][A-Za-z0-9]*$"))
-            throw new ArgumentException($"an extension command's name is a word in lowerCamel (fillTemplate), not \"{command.Name}\"");
+            throw new ArgumentException($"an extension command's name is a word in lowerCamel (myCommand), not \"{command.Name}\"");
         if (HostCommands.Any(c => c.name.Equals(command.Name, StringComparison.OrdinalIgnoreCase)) || ReservedScriptNames.Contains(command.Name))
             throw new ArgumentException($"\"{command.Name}\" is one of dAHKxodus's own commands");
         var i = ExtensionCommands.FindIndex(c => c.Name.Equals(command.Name, StringComparison.OrdinalIgnoreCase));
