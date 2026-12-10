@@ -413,6 +413,34 @@ async function fileMenuChecks() {
   return `${opened ? "opened" : "NOT opened"}, items ${shown.join(" | ")}, ${menu.hasAttribute("data-open") ? "still open" : "closed by Escape"} ${ok ? "ok" : "FAILED"}; tabs ${tabs}`;
 }
 
+// An extension's command (the measure run's own: measureExtension, Mailings > Measure, and the File menu): drawn in
+// both, listed once in the palette, and chosen from its button and from the palette it runs on the host, which reads
+// the document and answers.
+async function extensionChecks() {
+  const c = extensionCommands.find((x) => x.name === "measureExtension");
+  if (!c) return "no command from the host FAILED";
+  const out = [];
+  const fileItem = ribbon.control("filemenu")?.querySelector('[data-host="ext:measureExtension"]');
+  out.push(`file menu ${fileItem?.textContent.includes(c.label) ? "ok" : "FAILED"}`);
+  const button = document.querySelector('#app .dxr-panel[data-panel="mailings"] .dax-extgroup .dax-extbutton[data-ext="measureExtension"]');
+  const group = button?.closest(".dax-extgroup")?.querySelector(".dxr-glabel")?.textContent;
+  out.push(`ribbon ${button && group === c.group ? "ok" : `FAILED (${group})`}`);
+  const listed = paletteItems().filter((i) => i.name === c.label);
+  out.push(`palette ${listed.length === 1 ? "ok" : `FAILED (listed ${listed.length}x)`}`);
+  const ran = () => new Promise((resolve) => {
+    measureWaiters.set("extension", resolve);
+    setTimeout(() => { if (measureWaiters.delete("extension")) resolve(null); }, 20000);
+  });
+  let wait = ran();
+  button?.click();
+  out.push(`button runs it ${(await wait) ? "ok" : "FAILED"}`);
+  wait = ran();
+  listed[0]?.run();
+  out.push(`palette runs it ${(await wait) ? "ok" : "FAILED"}`);
+  ribbon.selectTab("home");    // (the palette opened Mailings for the button)
+  return out.join(", ");
+}
+
 // Macro recording, as keys and clicks would: Ctrl+Shift+R starts it (the red mark shows); typing, a Backspace right
 // after typing, Enter, Bold, a style and Ctrl+E become Doc lines; Ctrl+Shift+R stops and the host writes the script
 // (logs\measure-recorded.ahk, no dialog); then a new document replays it (dAHKxodus.ahk runs it, as a macro) and comes
@@ -1816,11 +1844,55 @@ async function exportMarkup(id, layout, title) {
   }
 }
 
+// The commands an extension added (dax_extensions.cs: dAHKxodus Pro's; host\Extensions.cs), as the host sends them:
+// [{name, label, tip, fileMenu, tab, group}]. In the File menu, as buttons on their tabs (addExtensionGroups), and so in
+// the palette; a macro being recorded records Doc.Name().
+let extensionCommands = [];
+function runExtension(name) {
+  recordLine(`Doc.${name[0].toUpperCase()}${name.slice(1)}()`);
+  post({ type: "extensionCommand", name });
+}
+// Their buttons: a group of their own for each tab and group label, at the end of the tab, drawn again whenever the
+// host sends the list.
+function addExtensionGroups() {
+  const root = document.querySelector("#app .dxr");
+  if (!root) return;
+  for (const old of root.querySelectorAll(".dax-extgroup")) old.remove();
+  const rows = new Map();
+  for (const c of extensionCommands) {
+    if (!c.tab) continue;
+    const panel = root.querySelector(`.dxr-panel[data-panel="${CSS.escape(c.tab)}"]`);
+    if (!panel) { post({ type: "log", text: `extension: there is no ribbon tab "${c.tab}" for ${c.name}` }); continue; }
+    const key = c.tab + "\n" + (c.group ?? "");
+    let row = rows.get(key);
+    if (!row) {
+      const group = document.createElement("div");
+      group.className = "dxr-group dax-extgroup";
+      group.innerHTML = '<span class="dxr-glabel"></span><div class="dxr-row"></div>';
+      group.firstChild.textContent = c.group ?? "";
+      panel.append(group);
+      row = group.lastChild;
+      rows.set(key, row);
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "dax-extbutton";
+    b.dataset.ext = c.name;
+    b.textContent = c.label;
+    b.title = c.tip ?? "";
+    b.addEventListener("mousedown", (e) => e.preventDefault());    // (keep the document's selection)
+    b.addEventListener("click", () => runExtension(c.name));
+    row.append(b);
+  }
+}
+
 // The host's commands at the foot of the ribbon's File menu (after New, Open, Save, Save As and Recent).
 const hostFileMenu = () => [
   { id: "newTemplate", label: ui.newTemplate ?? "New from Template…", title: ui.newTemplateTip ?? "", separatorBefore: true },
   { id: "saveTemplate", label: ui.saveTemplate ?? "Save as Template…", title: ui.saveTemplateTip ?? "" },
   { id: "merge", label: ui.merge ?? "Mail Merge…", title: ui.mergeTip ?? "" },
+  // (an extension's commands: dax_extensions.cs, host\Extensions.cs)
+  ...extensionCommands.filter((c) => c.fileMenu).map((c) => ({ id: "ext:" + c.name, label: c.label, title: c.tip ?? "" })),
   { id: "print", label: ui.print ?? "Print…", title: ui.printTip ?? "", shortcut: "Ctrl+P", separatorBefore: true },
   { id: "pdf", label: ui.pdf ?? "Export to PDF…", title: ui.pdfTip ?? "" },
   { id: "copy", label: ui.copy ?? "Save a Copy As…", title: ui.copyTip ?? "" },
@@ -2012,6 +2084,7 @@ function addAhkButton() {
   addSnippetsGroup();
   addCompareGroup();
   addThemeGroup();
+  addExtensionGroups();
   labelButtons();
 }
 
@@ -2505,6 +2578,8 @@ function paletteItems() {
   // The File menu: the ribbon's own (New, Open, Save, Save As) and the host's (Print, Export to PDF, Settings, Close).
   for (const b of root.querySelectorAll('[data-dxr="filemenu"] button[role="menuitem"]')) {
     if (b.closest('[data-dxr="filerecentitems"]')) continue;
+    // (an extension's command that has a ribbon button too is listed once, by its button)
+    if (b.dataset.host?.startsWith("ext:") && root.querySelector(`.dax-extbutton[data-ext="${CSS.escape(b.dataset.host.slice(4))}"]`)) continue;
     const spans = b.querySelectorAll("span");
     const name = squash(spans[0]?.textContent ?? b.textContent);
     add({ key: "f:" + name, name, where: ui.paletteFile, description: squash(b.title), keys: squash(spans[1]?.textContent),
@@ -2845,6 +2920,10 @@ host?.addEventListener("message", async (e) => {
     } else if (m.type === "applyView") {    // a script's Doc.SetView: page view or continuous, and the zoom
       applyView(m.view ?? {});
       reportView();
+    } else if (m.type === "extensionCommands") {    // an extension's commands (host\Extensions.cs)
+      extensionCommands = m.commands ?? [];
+      ribbon?.setFileMenu(hostFileMenu());
+      addExtensionGroups();
     } else if (m.type === "measureReply") {
       const resolve = measureWaiters.get(m.what);
       measureWaiters.delete(m.what);
@@ -2930,6 +3009,7 @@ host?.addEventListener("message", async (e) => {
       post({ type: "log", text: "file menu: " + (await fileMenuChecks()) });
       post({ type: "log", text: "ribbon: " + (await ribbonChecks()) });
       post({ type: "log", text: "palette: " + (await paletteChecks()) });
+      post({ type: "log", text: "extension commands: " + (await extensionChecks()) });
       post({ type: "log", text: "pdf: " + ((await measureAsk("measurePdf", "pdf")) ? "ok" : "FAILED") });
       post({ type: "log", text: "numbering: " + (await numberingChecks()) });
       post({ type: "log", text: "table picker: " + (await tablePickerChecks()) });
@@ -3114,6 +3194,7 @@ ribbon = mountRibbon("#app", {
   onSaveAsRequest: () => { recordLine("; " + ui.recordSkipped.replace("{0}", "Save As")); post({ type: "saveAsRequest" }); },
   fileMenu: hostFileMenu(),
   onFileMenu: (id) => {
+    if (id.startsWith("ext:")) { runExtension(id.slice(4)); return; }
     if (id === "print") recordLine("Doc.Print()");
     else if (id === "pdf") recordLine("; " + ui.recordSkipped.replace("{0}", ui.pdf ?? "Export to PDF"));
     else if (id === "copy") recordLine("; " + ui.recordSkipped.replace("{0}", ui.copy ?? "Save a Copy As"));

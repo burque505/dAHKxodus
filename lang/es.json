@@ -185,6 +185,7 @@
   "merge.hint": "Un documento nuevo recibe estos valores en lugar de los campos; este queda como está. Los registros guardan valores para otra vez.",
   "merge.folder": "Carpeta de registros",
   "merge.none": "Este documento no tiene campos de combinación, marcadores ({{Name}}, <<Name>>) ni controles de contenido con nombre que rellenar.",
+  "extension.failed": "No se pudo completar «{0}»: {1}",
   "merge.badName": "Escriba un nombre para el registro en el cuadro Registro (letras, dígitos, espacios; sin \\ / : * ? \" < > |).",
   "merge.notSaved": "No se pudo escribir el registro:\n{0}",
   "merge.deleteAsk": "¿Eliminar el registro \"{0}\"?",

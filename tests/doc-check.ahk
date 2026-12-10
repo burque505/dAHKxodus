@@ -42,6 +42,9 @@ try {
         && names["find"].Args.Length = 10 && names["find"].Args[2] = "matchCase?" && names["find"].Args[10] = "index?",
         names.Count " commands")
     Check("help", InStr(Doc.Help(), "InsertText(text)"))
+    ; (an extension's command, as a Doc call: the measure run's own, host\Extensions.cs)
+    Check("extension command", names.Has("measureExtension") && names["measureExtension"].Group = "extension"
+        && Doc.MeasureExtension() = true, names.Has("measureExtension") ? "listed" : "not listed")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 
