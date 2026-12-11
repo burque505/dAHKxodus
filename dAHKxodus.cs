@@ -261,6 +261,11 @@ class MainForm : Form {
             Log($"measure: extension command ran on {w.DocumentName} ({bytes?.Length ?? 0:N0} bytes)");
             w.Send(new { type = "measureReply", what = "extension", ok = bytes is { Length: > 0 } });
         }) { Tip = "A measure run's extension command.", FileMenu = true, Tab = "mailings", Group = "Measure" });
+        // (one on the extensions' own tab, which shows because of it)
+        if (measureOut != "") AddCommand(new("measureExtensionTab", "Measure tab", w => {
+            w.Send(new { type = "measureReply", what = "extension", ok = true });
+            return Task.CompletedTask;
+        }) { Tip = "A measure run's command on the Extensions tab.", Tab = "extensions", Group = "Measure" });
         // (and one that takes a script's arguments and answers a value: tests\doc-check.ahk calls it)
         if (measureOut != "") AddCommand(new("measureExtensionCall", "Measure extension call", w => Task.CompletedTask) {
             Args = ["text", "values?"], Returns = "{text, values (how many), bytes (whether the document was read)}",
@@ -497,6 +502,7 @@ class MainForm : Form {
     void SendUi() => Send(new {
         type = "ui", locale = Lang.Locale, units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
         ahk = Lang.T("page.ahk"), ahkTip = Lang.T("page.ahkTip"), macros = Lang.T("page.macros"), macrosTip = Lang.T("page.macrosTip"),
+        extensions = Lang.T("page.extensions"),
         close = Lang.T("page.close"), closeTip = Lang.T("page.closeTip"), hint = Lang.T("page.hint"),
         closeDocument = Lang.T("page.closeDocument"), closeDocumentTip = Lang.T("page.closeDocumentTip"),
         print = Lang.T("page.print"), printTip = Lang.T("page.printTip"), pdf = Lang.T("page.pdf"), pdfTip = Lang.T("page.pdfTip"),

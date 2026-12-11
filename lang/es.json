@@ -133,6 +133,7 @@
   "page.paletteNone": "Ninguna coincidencia",
   "page.search": "Buscar (Alt+Q)",
   "page.macros": "Macros",
+  "page.extensions": "Extensiones",
   "page.macrosTip": "Ejecuta una macro de AutoHotkey (los scripts de la carpeta macros; manejan el editor con Doc.ahk)",
   "page.close": "Cerrar",
   "page.closeTip": "Cerrar dAHKxodus",

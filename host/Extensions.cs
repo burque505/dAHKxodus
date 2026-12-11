@@ -8,8 +8,8 @@ using System.Text.Json.Nodes;
 /// Doc.MyCommand()), not one of the editor's or the program's. Label: what the File menu and the button say, and
 /// Tip their tooltip, in the language in use (Lang.Code), the extension's own texts. FileMenu: listed in the File
 /// menu, after Mail Merge. Tab and Group: a button in a group of that label on that ribbon tab ("home", "insert",
-/// "layout", "references", "mailings", "review", "view"); commands with the same tab and group share the group, in the
-/// order added. Run: what it does, on the window it was chosen in (on its UI thread); a script's call waits for it, and
+/// "layout", "references", "mailings", "review", "view"), or "extensions": the extensions' own tab, after Macros, shown
+/// only while a command is on it; commands with the same tab and group share the group, in the order added. Run: what it does, on the window it was chosen in (on its UI thread); a script's call waits for it, and
 /// an exception from it is logged and shown.
 sealed record ExtensionCommand(string Name, string Label, Func<MainForm, Task> Run)
 {

@@ -133,6 +133,7 @@
   "page.paletteNone": "Nothing matches",
   "page.search": "Search (Alt+Q)",
   "page.macros": "Macros",
+  "page.extensions": "Extensions",
   "page.macrosTip": "Run an AutoHotkey macro (the scripts in the macros folder; they drive the editor through Doc.ahk)",
   "page.close": "Close",
   "page.closeTip": "Close dAHKxodus",

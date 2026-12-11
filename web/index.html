@@ -437,6 +437,20 @@ async function extensionChecks() {
   wait = ran();
   listed[0]?.run();
   out.push(`palette runs it ${(await wait) ? "ok" : "FAILED"}`);
+  // (measureExtensionTab: on the extensions' own tab, which shows because of it, after Macros)
+  const tab = document.querySelector('#app .dxr-tab[data-tab="dax-extensions"]');
+  const shown = tab && !tab.hidden && tab.textContent === ui.extensions
+    && tab.previousElementSibling?.dataset.tab === "dax-macros";
+  out.push(`extensions tab ${shown ? "ok" : `FAILED (${tab ? `"${tab.textContent}"${tab.hidden ? " hidden" : ""} after ${tab.previousElementSibling?.dataset.tab}` : "none"})`}`);
+  tab?.click();
+  const panel = document.querySelector('#app .dxr-panel[data-panel="dax-extensions"]');
+  out.push(`extensions tab selects ${panel?.hasAttribute("data-active") ? "ok" : "FAILED"}`);
+  const own = panel?.querySelector('.dax-extgroup .dax-extbutton[data-ext="measureExtensionTab"]');
+  const place = paletteItems().filter((i) => i.name === "Measure tab");
+  out.push(`extensions tab button ${own ? "ok" : "FAILED"}, palette ${place.length === 1 ? "ok" : `FAILED (listed ${place.length}x)`}`);
+  wait = ran();
+  own?.click();
+  out.push(`extensions tab button runs it ${(await wait) ? "ok" : "FAILED"}`);
   ribbon.selectTab("home");    // (the palette opened Mailings for the button)
   return out.join(", ");
 }
@@ -1612,6 +1626,7 @@ const ui = {
   closeDocument: "Close Document", closeDocumentTip: "Close the document and keep the window, with a new blank document (Ctrl+W)",
   ahk: "Insert legal date", ahkTip: "Ask AutoHotkey for today's date (LegalDate in dAHKxodus.ahk) and type it at the caret",
   macros: "Macros", macrosTip: "Run an AutoHotkey macro (the scripts in the macros folder; they drive the editor through Doc.ahk)",
+  extensions: "Extensions",
   palette: "Command palette", paletteTip: "Find any command, macro, style or recent document (Alt+Q, Ctrl+Shift+P)", search: "Search (Alt+Q)",
   palettePlaceholder: "Type a command, macro, style or document…", paletteOn: "on", paletteNotNow: "not now",
   paletteFile: "File", paletteMacro: "Macro", paletteTitleBar: "Title bar", paletteStatusBar: "Status bar", paletteNone: "Nothing matches",
@@ -1853,15 +1868,23 @@ function runExtension(name) {
   post({ type: "extensionCommand", name });
 }
 // Their buttons: a group of their own for each tab and group label, at the end of the tab, drawn again whenever the
-// host sends the list.
+// host sends the list. Tab "extensions" is the extensions' own (addExtensionsTab), shown only while a command is on it.
 function addExtensionGroups() {
   const root = document.querySelector("#app .dxr");
   if (!root) return;
   for (const old of root.querySelectorAll(".dax-extgroup")) old.remove();
+  const own = extensionCommands.some((c) => c.tab === "extensions");
+  if (own) addExtensionsTab(root);
+  const ownTab = root.querySelector('.dxr-tab[data-tab="dax-extensions"]');
+  if (ownTab) {
+    ownTab.hidden = !own;
+    if (!own && ownTab.getAttribute("aria-selected") === "true") ribbon.selectTab("home");
+  }
   const rows = new Map();
   for (const c of extensionCommands) {
     if (!c.tab) continue;
-    const panel = root.querySelector(`.dxr-panel[data-panel="${CSS.escape(c.tab)}"]`);
+    const tab = c.tab === "extensions" ? "dax-extensions" : c.tab;
+    const panel = root.querySelector(`.dxr-panel[data-panel="${CSS.escape(tab)}"]`);
     if (!panel) { post({ type: "log", text: `extension: there is no ribbon tab "${c.tab}" for ${c.name}` }); continue; }
     const key = c.tab + "\n" + (c.group ?? "");
     let row = rows.get(key);
@@ -1884,6 +1907,28 @@ function addExtensionGroups() {
     b.addEventListener("click", () => runExtension(c.name));
     row.append(b);
   }
+}
+
+// The extensions' own tab, after Macros (or View), added once: its groups are addExtensionGroups'.
+function addExtensionsTab(root) {
+  if (root.querySelector('.dxr-tab[data-tab="dax-extensions"]')) return;
+  const afterTab = root.querySelector('.dxr-tab[data-tab="dax-macros"]') ?? root.querySelector('.dxr-tab[data-tab="view"]');
+  const afterPanel = root.querySelector('.dxr-panel[data-panel="dax-macros"]') ?? root.querySelector('.dxr-panel[data-panel="view"]');
+  if (!afterTab || !afterPanel) return;
+  const tab = document.createElement("button");
+  tab.type = "button";
+  tab.className = "dxr-tab";
+  tab.setAttribute("role", "tab");
+  tab.dataset.tab = "dax-extensions";
+  tab.setAttribute("aria-selected", "false");
+  tab.textContent = ui.extensions;
+  tab.addEventListener("mousedown", (e) => e.preventDefault());
+  tab.addEventListener("click", () => ribbon.selectTab("dax-extensions"));
+  afterTab.after(tab);
+  const panel = document.createElement("div");
+  panel.className = "dxr-panel";
+  panel.dataset.panel = "dax-extensions";
+  afterPanel.after(panel);
 }
 
 // The host's commands at the foot of the ribbon's File menu (after New, Open, Save, Save As and Recent).
@@ -2016,7 +2061,9 @@ function labelButtons() {
   if (settings) { settings.title = ui.settingsTip; settings.setAttribute("aria-label", ui.settings); }
   const tab = document.querySelector('.dxr-tab[data-tab="dax-macros"]');
   if (tab) tab.textContent = ui.macros;
-  const group = document.querySelector(".dax-macrogroup .dxr-glabel");
+  const extTab = document.querySelector('.dxr-tab[data-tab="dax-extensions"]');
+  if (extTab) extTab.textContent = ui.extensions;
+  const group =document.querySelector(".dax-macrogroup .dxr-glabel");
   if (group) group.textContent = ui.macros;
   const button = document.querySelector(".dax-macrobutton");
   if (button) { button.textContent = ui.macros + " \u25BE"; button.title = ui.macrosTip; }
