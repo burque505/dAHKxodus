@@ -159,6 +159,8 @@ class MainForm : Form {
     // The template a new, untitled document was started from (its name, no extension): until the document is saved, its
     // mail merge settings (data source, field matches, file-name pattern) are the template's. "" for anything else.
     string templateKey = "";
+    // That template's file (full path), "" when templateKey is.
+    string templatePath = "";
     bool fromFile;  // the document came from a file (a template, a merge, a Compare result): not an untouched blank
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
     // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
@@ -647,6 +649,7 @@ class MainForm : Form {
             newName = asNew ? resultName ?? "" : "";
             // (a merge's result is not from a template: its temp file's name means nothing)
             templateKey = asNew && !merged ? Path.GetFileNameWithoutExtension(path) : "";
+            templatePath = templateKey != "" ? Path.GetFullPath(path) : "";
             fromFile = true;
             importNotice = imported;
             privacy = Privacy.Removes(bytes);
@@ -978,6 +981,9 @@ class MainForm : Form {
     public string DocumentPath => current;
     /// The template an untitled document was started from (its file name without the extension); "" for any other.
     public string DocumentTemplate => current == "" ? templateKey : "";
+    /// That template's file (its full path; e.g. for files a template names by a path relative to its folder); "" for any
+    /// other document.
+    public string DocumentTemplatePath => current == "" ? templatePath : "";
     /// A new untitled document from a .docx's bytes: in a new window, or in this one if it holds only an untouched new
     /// document (as a mail merge's result).
     public void OpenNewDocument(byte[] bytes) => OpenMerged(bytes);
@@ -1126,7 +1132,7 @@ class MainForm : Form {
 
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
-        current = importedFrom = newName = templateKey = ""; fromFile = false;
+        current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
         newMacro = false;
         dirty = recovered = false;
         ClearRecovery();
@@ -1305,7 +1311,7 @@ class MainForm : Form {
         current = Path.GetFullPath(path);
         importedFrom = "";
         if (mergeKeyBefore != "") KeepTemplateMergeSettings(mergeKeyBefore);
-        templateKey = "";
+        templateKey = templatePath = "";
         Log($"saved {Path.GetFileName(current)} ({bytes.Length:N0} bytes)");
         if (measureOut == "") { RecentFiles.Add(current); Everywhere(w => w.SendRecent()); }
         // The page marks the document saved (its ribbon's markSaved) and answers "dirty" false; the title loses its
@@ -1474,7 +1480,7 @@ class MainForm : Form {
                     documentWait?.TrySetResult(false);
                     documentWait = null;
                     if (!scriptOpen) MessageBox.Show(this, Lang.T("file.openFailed", DocName, Str("error")), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    current = importedFrom = newName = templateKey = ""; fromFile = false;
+                    current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
                     Send(new { type = "blank", name = Untitled });

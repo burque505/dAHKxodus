@@ -41,8 +41,11 @@ public static class MergeData {
         _ => new() { "" },
     };
 
-    public static MergeTable Load(string path, string table = "") => Ext(path) switch {
-        ".xlsx" or ".xlsm" => Excel(path, table),
+    /// A file's rows. Table: Excel's sheet or Access's table ("" the first). Range: an Excel sheet's cells only ("A1:D20",
+    /// its first row the column names; "" the cells in use); refused for other files.
+    public static MergeTable Load(string path, string table = "", string range = "") => Ext(path) switch {
+        ".xlsx" or ".xlsm" => Excel(path, table, range),
+        _ when range.Trim() != "" => throw new ArgumentException("a range is for Excel workbooks (.xlsx, .xlsm) only"),
         ".accdb" or ".mdb" => Access(path, table),
         ".json" => Json(File.ReadAllText(path), Path.GetFileNameWithoutExtension(path)),
         _ => Text(ReadText(path), Path.GetFileNameWithoutExtension(path)),
@@ -182,8 +185,17 @@ public static class MergeData {
 
     /// A sheet (the first if none is named): its cells as Excel shows them, roughly: shared and inline strings,
     /// TRUE/FALSE as True/False, numbers as typed (a formula's last value), dates (a date number format) as the
-    /// computer's short date.
-    static MergeTable Excel(string path, string sheetName) {
+    /// computer's short date. Range ("A1:D20", "B2" one cell; "" all): only its cells, from its left column.
+    static MergeTable Excel(string path, string sheetName, string range = "") {
+        int top = 1, bottom = int.MaxValue, left = 0, right = int.MaxValue;
+        if (range.Trim() != "") {
+            var m = System.Text.RegularExpressions.Regex.Match(range.Trim().Replace("$", ""), @"^([A-Za-z]{1,3})(\d+)(?::([A-Za-z]{1,3})(\d+))?$");
+            if (!m.Success) throw new ArgumentException($"\"{range}\" is not a range: use one such as \"A1:D20\"");
+            (left, top) = (Column(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+            (right, bottom) = m.Groups[3].Success ? (Column(m.Groups[3].Value), int.Parse(m.Groups[4].Value)) : (left, top);
+            if (right < left) (left, right) = (right, left);
+            if (bottom < top) (top, bottom) = (bottom, top);
+        }
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);    // (open in Excel too)
         using var doc = SpreadsheetDocument.Open(fs, false);
         var book = doc.WorkbookPart ?? throw new InvalidDataException("the workbook has no sheets");
@@ -206,9 +218,12 @@ public static class MergeData {
         }
         var rows = new List<string[]>();
         foreach (var r in part.Worksheet?.Descendants<Row>() ?? []) {
+            if (r.RowIndex?.Value is uint index && (index < top || index > bottom)) continue;
             var values = new List<string>();
             foreach (var c in r.Elements<Cell>()) {
                 var col = Column(c.CellReference?.Value ?? "");
+                if (col >= 0 && (col < left || col > right)) continue;
+                col -= left;
                 while (col >= 0 && values.Count < col) values.Add("");
                 var raw = c.CellValue?.Text ?? "";
                 var type = c.DataType?.Value;

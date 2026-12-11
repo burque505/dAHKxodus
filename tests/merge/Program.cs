@@ -270,6 +270,15 @@ static class Program {
         Check("xlsx: values", x.Rows.Count == 1 && x.Row(0)["Name"] == "Ann" && x.Row(0)["Amount"] == "1234.5" && x.Row(0)["Due"] == due && x.Row(0)["Guar"] == "True",
             x.Rows.Count > 0 ? string.Join("|", x.Rows[0]) : "no rows");
         Check("xlsx: the other sheet", MergeData.Load(xlsx, "Other").Row(0)["Z"] == "inline", "");
+        // A range: its first row the names, from its left column; $ ignored; reversed corners
+        var ranged = MergeData.Load(xlsx, "Loans", "B1:D2");
+        Check("xlsx range: columns", ranged.Columns.SequenceEqual(new[] { "Amount", "Column 2", "Due" }), string.Join("|", ranged.Columns));
+        Check("xlsx range: values", ranged.Rows.Count == 1 && ranged.Row(0)["Amount"] == "1234.5" && ranged.Row(0)["Due"] == due, ranged.Rows.Count > 0 ? string.Join("|", ranged.Rows[0]) : "no rows");
+        Check("xlsx range: $ and reversed", MergeData.Load(xlsx, "Loans", "$E$2:$A$1").Columns.SequenceEqual(x.Columns), "");
+        Check("xlsx range: a header row only", MergeData.Load(xlsx, "Loans", "A1:B1").Rows.Count == 0, "");
+        static bool Refused(Action a) { try { a(); return false; } catch (ArgumentException) { return true; } }
+        Check("range refused: not a range, or not Excel", Refused(() => MergeData.Load(xlsx, "Loans", "A1-B2")) && Refused(() => MergeData.Load(csvPathForRange(dir), "", "A1:B2")), "");
+        static string csvPathForRange(string dir) { var p = Path.Combine(dir, "range.csv"); File.WriteAllText(p, "a,b\n1,2\n"); return p; }
 
         // A merge from a row: names matched ignoring case and spaces
         var doc = Make(P(Field(" MERGEFIELD BoFull "), R(" owes "), Field(" MERGEFIELD Amount \\# $#,##0.00 ")));
