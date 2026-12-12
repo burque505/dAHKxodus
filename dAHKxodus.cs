@@ -274,6 +274,9 @@ class MainForm : Form {
             Call = async (w, args) => {
                 var text = args["text"]?.ToString() ?? "";
                 if (text == "refuse") throw new ExtensionCallError("refused", "measureExtensionCall: refused, as asked");
+                // (an editor command run from an extension: its value; a refusal keeps the editor's code)
+                if (text == "editor") return new JsonObject { ["text"] = "editor:" + await w.EditorAsync("paragraphText"), ["values"] = 0, ["bytes"] = false };
+                if (text == "editorRefuse") await w.EditorAsync("insertRow", new JsonObject { ["where"] = "nowhere" });
                 var bytes = await w.DocumentBytesAsync();
                 return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
             },
@@ -1005,6 +1008,24 @@ class MainForm : Form {
         var was = asking;
         asking = true;
         try { return show(this); } finally { asking = was; }
+    }
+    /// Runs one of the editor's commands (window.dax.commands(): insertText, selectedText, tableInfo ...) on this
+    /// window's document, as a script's Doc call does, and answers its value (null for none). Throws ExtensionCallError
+    /// with the editor's code ("refused", "bad_arguments" ...) when the editor refuses it. For a window of the extension's
+    /// own that works on the document while it stays open (a modeless one; a dialog shown with Ask can call it too).
+    public async Task<JsonNode?> EditorAsync(string command, JsonObject? args = null) {
+        var answer = await PageAwaitAsync($"window.dax.exec({JsonSerializer.Serialize(command)}, {(args ?? new JsonObject()).ToJsonString()})") as JsonObject
+            ?? throw new ExtensionCallError("error", $"{command}: the editor did not answer");
+        if (answer["error"] is JsonNode error)
+            throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
+        return answer["result"]?.DeepClone();
+    }
+    /// Brings this window forward with the document focused (the caret where it was): after a window of the
+    /// extension's own put something in.
+    public void FocusDocument() {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        web.Focus();
     }
 
     // ---- Review > Compare (host\Compare.cs, host\CompareDialog.cs)

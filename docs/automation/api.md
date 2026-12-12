@@ -795,6 +795,16 @@ Doc.InsertField(code, cachedResult?)
 
 Insert a field from its code, as Word shows it with field codes on: `MERGEFIELD Name`, `IF { MERGEFIELD X } = True "a" "b"` ({ } around each nested field). Replaces a selection in one paragraph.
 
+### InsertOwnLine
+
+```autohotkey
+Doc.InsertOwnLine(text)
+```
+
+*text*: text
+
+Put text in as a paragraph of its own at the caret (the paragraph split there), as one undo step; each line break starts another paragraph.
+
 ### InsertPicture
 
 ```autohotkey
@@ -930,6 +940,16 @@ Doc.UpdateFields(scope?)
 *scope*: one of `"selection"`, `"all"`, `"tables"` (optional)
 
 Word's Update Field: the fields in the selection's paragraphs (F9), every field (scope all), or the tables of contents (scope tables, Update Table).
+
+### WrapSelection
+
+```autohotkey
+Doc.WrapSelection(before, after, body?)
+```
+
+*before*: text · *after*: text · *body*: text (optional)
+
+Put text before and after the selection, as one undo step: whole paragraphs on paragraphs of their own, part of one in the line; nothing selected: before, body and after each on a paragraph of its own at the caret.
 
 ## Tables
 
@@ -1094,6 +1114,26 @@ Doc.UnmergeCells()
 ```
 
 Split a merged cell back up.
+
+### WrapTableColumn
+
+```autohotkey
+Doc.WrapTableColumn(before, after, body?)
+```
+
+*before*: text · *after*: text · *body*: text (optional)
+
+Add a column left of the caret's column with before in each row and one right of it with after, as one undo step; body goes in the caret's cell when it is empty.
+
+### WrapTableRow
+
+```autohotkey
+Doc.WrapTableRow(before, after, body?)
+```
+
+*before*: text · *after*: text · *body*: text (optional)
+
+Add a row above the caret's row with before in its first cell and one below it with after, as one undo step; body goes in the caret's cell when it is empty.
 
 ## Pictures
 

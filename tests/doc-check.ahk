@@ -53,6 +53,12 @@ try {
     Check("extension call", callArgs.Length = 2 && callArgs[2] = "values?" && r.text = "abc" && r.values = 2 && r.bytes = true,
         r.text " " r.values " " r.bytes)
     Check("extension call refused", ErrorCode(() => Doc.MeasureExtensionCall("refuse")) = "refused")
+    ; (an extension running an editor command: its value; the editor's refusal with its own code)
+    try r := Doc.MeasureExtensionCall("editor")
+    catch as e
+        r := {text: e.Message}
+    Check("extension runs an editor command", SubStr(r.text, 1, 7) = "editor:", r.text)
+    Check("extension's editor command refused", ErrorCode(() => Doc.MeasureExtensionCall("editorRefuse")) = "bad_arguments")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 
