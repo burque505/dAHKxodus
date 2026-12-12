@@ -1,5 +1,6 @@
 // Templates (File > New from Template, Save as Template, Settings' "New documents start from"): Word templates
-// (.dotx, .dotm) and documents kept in one folder, Templates beside settings.ini. A new document from one is untitled
+// (.dotx, .dotm) and documents kept in one folder: Templates beside settings.ini, or the one chosen in Settings
+// ([Templates] Folder=, any folder; empty: the default). A new document from one is untitled
 // and saved under a new name, as in Word; File > Open on a template edits the template itself.
 // The editor only ever gets a document: a template's package is turned into a document's on the way in (ToDocument),
 // and back into a template's when it is written under a .dotx/.dotm name (ForPath). Loaded by dAHKxodus.cs (#load).
@@ -9,16 +10,18 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 
 public static class Templates {
-    public static string Folder => Path.Combine(AppFolders.Roaming, "Templates");
+    /// The templates folder: the one chosen in Settings, else DefaultFolder.
+    public static string Folder => Settings.Get("Templates", "Folder").Trim() is { Length: > 0 } chosen
+        ? Environment.ExpandEnvironmentVariables(chosen) : DefaultFolder;
 
-    public static bool IsTemplate(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".dotx" or ".dotm";
+    /// Templates beside settings.ini.
+    public static string DefaultFolder => Path.Combine(AppFolders.Roaming, "Templates");
 
-    /// The templates in the folder (.dotx, .dotm, .docx), by name; none when there is no folder yet.
-    public static List<string> List() {
+    /// The templates in a folder (.dotx, .dotm, .docx), by name; none when there is no such folder.
+    public static List<string> ListIn(string folder) {
         try {
-            if (!Directory.Exists(Folder)) return new();
-            return Directory.GetFiles(Folder)
+            if (!Directory.Exists(folder)) return new();
+            return Directory.GetFiles(folder)
                 .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".dotx" or ".dotm" or ".docx" && !Path.GetFileName(f).StartsWith("~$"))
                 .OrderBy(f => Path.GetFileNameWithoutExtension(f), StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
@@ -27,6 +30,12 @@ public static class Templates {
             return new();
         }
     }
+
+    public static bool IsTemplate(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".dotx" or ".dotm";
+
+    /// The templates in the folder (.dotx, .dotm, .docx), by name; none when there is no folder yet.
+    public static List<string> List() => ListIn(Folder);
 
     /// The template New starts from ([General] NewFrom, a file name in the folder); null for a blank document, or
     /// when that file is gone.

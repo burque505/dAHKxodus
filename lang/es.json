@@ -166,6 +166,8 @@
   "settings.openLast": "&Abrir el último documento cuando dAHKxodus se inicia sin ninguno",
   "settings.autosave": "&Guardar una copia de recuperación cada (minutos, 0 = nunca):",
   "settings.newFrom": "Los documentos &nuevos empiezan con:",
+  "settings.templatesFolder": "Carpeta de &plantillas:",
+  "settings.templatesFolderPick": "La carpeta donde guardar sus plantillas (Nuevo desde plantilla las muestra)",
   "settings.newBlank": "Un documento en blanco",
   "settings.folder": "Carpeta de configuración",
   "settings.ok": "Aceptar",

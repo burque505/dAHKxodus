@@ -9,6 +9,7 @@
 - **Recent documents listed:** how many documents the Recent list keeps (0: no list).
 - **Save a recovery copy every … minutes** (see [Autosave and recovery](../guide/documents.md#autosave-and-recovery); 0: never).
 - **Open the last document when dAHKxodus starts without one.**
+- **Templates folder:** where your templates are kept; empty: `%APPDATA%\dAHKxodus\Templates`. **Browse…** picks any folder, a shared one on the network too.
 - **New documents start from:** a blank document, or a template of your Templates folder.
 
 dAHKxodus also remembers the window's place and size, the view (page or continuous, zoom, comments shown, the side panes) and the theme, and starts with them next time.
@@ -28,7 +29,7 @@ Initials=AL
 | What | Where |
 |---|---|
 | `settings.ini`, with the recent documents | `%APPDATA%\dAHKxodus` |
-| Your templates | `%APPDATA%\dAHKxodus\Templates` |
+| Your templates | `%APPDATA%\dAHKxodus\Templates`, or the folder chosen in Settings |
 | Your snippets | `%APPDATA%\dAHKxodus\Snippets` |
 | Mail-merge records | `%APPDATA%\dAHKxodus\Records` |
 | Your macros | `%APPDATA%\dAHKxodus\Macros` |

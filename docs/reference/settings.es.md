@@ -9,6 +9,7 @@
 - **Documentos recientes en la lista:** cuántos documentos guarda la lista Recientes (0: sin lista).
 - **Guardar una copia de recuperación cada … minutos** (vea [Autoguardado y recuperación](../guide/documents.md#autosave-and-recovery); 0: nunca).
 - **Abrir el último documento cuando dAHKxodus se inicia sin ninguno.**
+- **Carpeta de plantillas:** dónde se guardan sus plantillas; vacía: `%APPDATA%\dAHKxodus\Templates`. **Examinar…** elige cualquier carpeta, también una compartida en la red.
 - **Los documentos nuevos empiezan con:** un documento en blanco, o una plantilla de su carpeta Templates.
 
 dAHKxodus recuerda además el lugar y el tamaño de la ventana, la vista (página o continua, zoom, comentarios visibles, los paneles laterales) y el tema, y se inicia con ellos la próxima vez.
@@ -28,7 +29,7 @@ Initials=AL
 | Qué | Dónde |
 |---|---|
 | `settings.ini`, con los documentos recientes | `%APPDATA%\dAHKxodus` |
-| Sus plantillas | `%APPDATA%\dAHKxodus\Templates` |
+| Sus plantillas | `%APPDATA%\dAHKxodus\Templates`, o la carpeta elegida en Configuración |
 | Sus fragmentos | `%APPDATA%\dAHKxodus\Snippets` |
 | Registros de combinación | `%APPDATA%\dAHKxodus\Records` |
 | Sus macros | `%APPDATA%\dAHKxodus\Macros` |

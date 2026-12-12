@@ -61,6 +61,7 @@ AppFolders.ProgramFolder = dir;
 MainForm.LogPath = Path.Combine(dir, "logs", "dahkxodus.log");
 MainForm.Log("---- start " + (start == "" ? "(no document)" : Path.GetFileName(start)) + (measureOut != "" ? " [measure]" : "")
     + (AppFolders.Portable ? " [portable]" : ""));
+DaxExtensions.Starting();    // (an extension's folders of its own: dax_extensions.cs)
 Settings.Init();
 Lang.Load();
 

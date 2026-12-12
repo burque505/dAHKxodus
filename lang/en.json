@@ -166,6 +166,8 @@
   "settings.openLast": "&Open the last document when dAHKxodus starts without one",
   "settings.autosave": "&Save a recovery copy every (minutes, 0 = never):",
   "settings.newFrom": "&New documents start from:",
+  "settings.templatesFolder": "&Templates folder:",
+  "settings.templatesFolderPick": "The folder to keep your templates in (New from Template lists them)",
   "settings.newBlank": "A blank document",
   "settings.folder": "Settings folder",
   "settings.ok": "OK",

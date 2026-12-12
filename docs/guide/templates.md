@@ -2,7 +2,7 @@
 
 ## Templates
 
-A template is a document to start new ones from: a letterhead, a pleading, a form. dAHKxodus keeps yours in one **Templates** folder, `%APPDATA%\dAHKxodus\Templates` (portable mode: `data\Templates`): Word templates (`.dotx`, `.dotm`) and ordinary documents (`.docx`).
+A template is a document to start new ones from: a letterhead, a pleading, a form. dAHKxodus keeps yours in one **Templates** folder, `%APPDATA%\dAHKxodus\Templates` (portable mode: `data\Templates`) unless you choose another in **Settings > Templates folder**: Word templates (`.dotx`, `.dotm`) and ordinary documents (`.docx`).
 
 - **File > New from Template…** lists them and starts a new, untitled document from the one you choose. Its first Save asks for a .docx name, so the template stays as it was. **Browse…** starts from a template kept anywhere else (a `.dotx`, `.dotm` or `.docx`); the dialog remembers its folder for next time.
 - **Settings > New documents start from** a template of the folder makes it what **New** (Ctrl+N) starts from.
