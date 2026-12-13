@@ -2256,9 +2256,9 @@ class MainForm : Form {
                 NotAsking();
                 var template = OptArg("template") ?? "";
                 if (template != "" && !Path.IsPathRooted(template)) {
-                    // (a name alone: the templates folder's file of that name, .dotx first)
-                    template = new[] { "", ".dotx", ".dotm", ".docx" }.Select(ext => Path.Combine(Templates.Folder, template + ext))
-                        .FirstOrDefault(File.Exists) ?? Path.Combine(Templates.Folder, template);
+                    // (a name alone: the templates folder's file of that name, .dotx first, else one in its folders;
+                    // Loans\Note: the one in that folder)
+                    template = Templates.Find(template) ?? Path.Combine(Templates.Folder, template);
                 }
                 if (template != "" && !File.Exists(template)) throw new ScriptError("refused", $"new: there is no template {template}");
                 var newValues = MergeValues(name, args);

@@ -173,6 +173,7 @@
   "settings.ok": "Aceptar",
   "settings.cancel": "Cancelar",
 
+  "templates.search": "Buscar plantillas",
   "templates.title": "Nuevo a partir de plantilla",
   "templates.hint": "El documento nuevo no tiene nombre: al guardarlo se pide uno, y la plantilla queda como está.",
   "templates.none": "Todavía no hay plantillas. Guarde un documento como plantilla (Archivo > Guardar como plantilla…) o copie archivos .dotx en:\n{0}\nExaminar… parte de una plantilla guardada en cualquier otro lugar.",

@@ -12,7 +12,7 @@ public sealed class SettingsDialog : Form {
     readonly NumericUpDown autosave = new() { Minimum = 0, Maximum = 120, Width = 70 };
     readonly CheckBox openLast = new() { AutoSize = true };
     readonly ComboBox newFrom = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-    readonly List<string> newFromNames = new();    // ("" = a blank document; else a file name in the templates folder)
+    readonly List<string> newFromNames = new();    // ("" = a blank document; else a path from the templates folder: Note.dotx, Loans\Note.dotx)
     readonly TextBox templatesFolder = new() { Width = 260 };
     readonly List<string> codes = new();
 
@@ -127,7 +127,12 @@ public sealed class SettingsDialog : Form {
         newFromNames.Clear();
         newFrom.Items.Add(Lang.T("settings.newBlank"));
         newFromNames.Add("");
-        foreach (var t in Templates.ListIn(ChosenTemplatesFolder)) { newFrom.Items.Add(Path.GetFileNameWithoutExtension(t)); newFromNames.Add(Path.GetFileName(t)); }
+        var folder = ChosenTemplatesFolder;
+        foreach (var t in Templates.ListIn(folder)) {
+            var rel = Templates.Relative(t, folder);    // (a template inside a folder: Loans\Note)
+            newFrom.Items.Add(Path.Combine(Path.GetDirectoryName(rel) ?? "", Path.GetFileNameWithoutExtension(t)));
+            newFromNames.Add(rel);
+        }
         newFrom.SelectedIndex = Math.Max(0, newFromNames.FindIndex(n => string.Equals(n, keep, StringComparison.OrdinalIgnoreCase)));
         newFrom.EndUpdate();
     }

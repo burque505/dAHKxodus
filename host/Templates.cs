@@ -1,6 +1,7 @@
 // Templates (File > New from Template, Save as Template, Settings' "New documents start from"): Word templates
 // (.dotx, .dotm) and documents kept in one folder: Templates beside settings.ini, or the one chosen in Settings
-// ([Templates] Folder=, any folder; empty: the default). A new document from one is untitled
+// ([Templates] Folder=, any folder; empty: the default), and in folders inside it, which group them (New from
+// Template shows them as a tree, with a search box). A new document from one is untitled
 // and saved under a new name, as in Word; File > Open on a template edits the template itself.
 // The editor only ever gets a document: a template's package is turned into a document's on the way in (ToDocument),
 // and back into a template's when it is written under a .dotx/.dotm name (ForPath). Loaded by dAHKxodus.cs (#load).
@@ -17,18 +18,42 @@ public static class Templates {
     /// Templates beside settings.ini.
     public static string DefaultFolder => Path.Combine(AppFolders.Roaming, "Templates");
 
-    /// The templates in a folder (.dotx, .dotm, .docx), by name; none when there is no such folder.
+    /// The templates in a folder and the folders inside it, any depth (.dotx, .dotm, .docx; hidden and system
+    /// folders and Word's ~$ lock files left out), ordered by folder then name; none when there is no such folder.
     public static List<string> ListIn(string folder) {
         try {
             if (!Directory.Exists(folder)) return new();
-            return Directory.GetFiles(folder)
+            var options = new EnumerationOptions {
+                RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
+            };
+            var culture = StringComparer.CurrentCultureIgnoreCase;
+            return Directory.EnumerateFiles(folder, "*", options)
                 .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".dotx" or ".dotm" or ".docx" && !Path.GetFileName(f).StartsWith("~$"))
-                .OrderBy(f => Path.GetFileNameWithoutExtension(f), StringComparer.CurrentCultureIgnoreCase)
+                .OrderBy(f => Path.GetDirectoryName(Path.GetRelativePath(folder, f)) ?? "", culture)
+                .ThenBy(f => Path.GetFileNameWithoutExtension(f), culture)
                 .ToList();
         } catch (Exception ex) {
             MainForm.Log("templates folder: " + ex.Message);
             return new();
         }
+    }
+
+    /// A template's path from the templates folder (Loans\Note.dotx); a path outside it comes back whole.
+    public static string Relative(string path, string? folder = null) {
+        var rel = Path.GetRelativePath(folder ?? Folder, path);
+        return rel.StartsWith("..") || Path.IsPathRooted(rel) ? path : rel;
+    }
+
+    /// The template a name stands for: a path from the templates folder (Loans\Note, with or without its
+    /// extension: .dotx first), else the first template of that name in any of its folders; null when none.
+    public static string? Find(string name) {
+        var tries = new[] { "", ".dotx", ".dotm", ".docx" };
+        if (tries.Select(ext => Path.Combine(Folder, name + ext)).FirstOrDefault(File.Exists) is { } direct) return direct;
+        if (name.Contains('\\') || name.Contains('/')) return null;
+        var all = List();
+        foreach (var ext in tries)
+            if (all.FirstOrDefault(p => string.Equals(Path.GetFileName(p), name + ext, StringComparison.OrdinalIgnoreCase)) is { } found) return found;
+        return null;
     }
 
     public static bool IsTemplate(string path) =>
@@ -37,8 +62,8 @@ public static class Templates {
     /// The templates in the folder (.dotx, .dotm, .docx), by name; none when there is no folder yet.
     public static List<string> List() => ListIn(Folder);
 
-    /// The template New starts from ([General] NewFrom, a file name in the folder); null for a blank document, or
-    /// when that file is gone.
+    /// The template New starts from ([General] NewFrom, its path from the folder: Note.dotx,
+    /// Loans\Note.dotx); null for a blank document, or when that file is gone.
     public static string? Default {
         get {
             var name = Settings.Get("General", "NewFrom");
@@ -83,12 +108,17 @@ public static class Templates {
     }
 }
 
-// File > New from Template...: the templates in the folder; OK (or a double-click) gives the chosen one's path.
+// File > New from Template...: the templates in the folder, the folders inside it as a tree (closed but for the one
+// holding New's template), a search box above (typing in the tree goes on there); OK (or a double-click) gives the
+// chosen one's path.
 // Browse... picks a template (or a document to start from) kept anywhere else, its folder remembered for next time
 // ([Templates] BrowseFolder in settings.ini).
 public sealed class TemplateDialog : Form {
-    readonly ListBox list = new() { Width = 360, Height = 220, IntegralHeight = false };
+    readonly TextBox search = new() { Width = 360, Margin = new Padding(0, 0, 0, 6) };
+    readonly TreeView tree = new() { Width = 360, Height = 280, HideSelection = false, FullRowSelect = true, ShowLines = false };
+    readonly Button ok = new() { AutoSize = true, MinimumSize = new Size(88, 0) };
     readonly List<string> paths;
+    readonly string root = Templates.Folder;
     public string? Chosen { get; private set; }
 
     public TemplateDialog() {
@@ -105,9 +135,9 @@ public sealed class TemplateDialog : Form {
         Font = SystemFonts.MessageBoxFont ?? Font;
 
         paths = Templates.List();
-        foreach (var p in paths) list.Items.Add(Path.GetFileNameWithoutExtension(p) + (Path.GetExtension(p).ToLowerInvariant() == ".dotx" ? "" : $"  ({Path.GetExtension(p).ToLowerInvariant()})"));
-        var def = Templates.Default;
-        list.SelectedIndex = paths.Count == 0 ? -1 : Math.Max(0, def == null ? 0 : paths.FindIndex(p => string.Equals(p, def, StringComparison.OrdinalIgnoreCase)));
+        search.PlaceholderText = Lang.T("templates.search");
+        search.Enabled = paths.Count > 0;
+        Fill("", Templates.Default);
 
         var note = new Label {
             Text = paths.Count == 0 ? Lang.T("templates.none", Templates.Folder) : Lang.T("templates.hint"),
@@ -115,7 +145,8 @@ public sealed class TemplateDialog : Form {
         };
         var folder = new LinkLabel { Text = Lang.T("templates.folder"), AutoSize = true, Anchor = AnchorStyles.Left };
         folder.LinkClicked += (s, e) => Templates.OpenFolder();
-        var ok = new Button { Text = Lang.T("settings.ok"), DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(88, 0), Enabled = paths.Count > 0 };
+        ok.Text = Lang.T("settings.ok");
+        ok.DialogResult = DialogResult.OK;
         var cancel = new Button { Text = Lang.T("settings.cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(88, 0) };
         var browse = new Button { Text = Lang.T("templates.browse"), AutoSize = true, MinimumSize = new Size(88, 0) };
         browse.Click += (s, e) => Browse();
@@ -129,18 +160,94 @@ public sealed class TemplateDialog : Form {
         bottom.Controls.Add(folder);
         bottom.Controls.Add(buttons);
         var outer = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(Padding.Left, Padding.Top) };
-        outer.Controls.Add(list);
+        outer.Controls.Add(search);
+        outer.Controls.Add(tree);
         outer.Controls.Add(note);
         outer.Controls.Add(bottom);
         Controls.Add(outer);
         AcceptButton = ok;
         CancelButton = cancel;
-        ok.Click += (s, e) => Chosen = list.SelectedIndex >= 0 ? paths[list.SelectedIndex] : null;
-        list.DoubleClick += (s, e) => {
-            if (list.SelectedIndex < 0) return;
-            Chosen = paths[list.SelectedIndex];
+        Shown += (s, e) => tree.Focus();
+
+        search.TextChanged += (s, e) => Fill(search.Text, Picked);
+        search.KeyDown += (s, e) => {
+            // (Down goes to the list, keeping its choice; Enter takes the choice, as OK)
+            if (e.KeyCode == Keys.Down) { tree.Focus(); if (tree.SelectedNode == null && First(tree.Nodes) is { } f) tree.SelectedNode = f; e.Handled = e.SuppressKeyPress = true; }
+        };
+        tree.AfterSelect += (s, e) => ok.Enabled = Picked != null;
+        ok.Click += (s, e) => Chosen = Picked;
+        tree.NodeMouseDoubleClick += (s, e) => {
+            if (e.Node?.Tag is not string path) return;
+            Chosen = path;
             DialogResult = DialogResult.OK;
         };
+        tree.KeyPress += (s, e) => {
+            // (typing in the list goes on in the search box)
+            if (char.IsControl(e.KeyChar) || char.IsWhiteSpace(e.KeyChar) && search.Text == "") return;
+            search.Focus();
+            search.AppendText(e.KeyChar.ToString());
+            e.Handled = true;
+        };
+    }
+
+    // Enter on a folder's line opens or closes it (on a template it is OK, the dialog's own Enter).
+    protected override bool ProcessDialogKey(Keys keyData) {
+        if (keyData == Keys.Enter && tree.Focused && tree.SelectedNode is { Tag: null } node) {
+            if (node.IsExpanded) node.Collapse(); else node.Expand();
+            return true;
+        }
+        return base.ProcessDialogKey(keyData);
+    }
+
+    // The chosen template (a folder's line: none).
+    string? Picked => tree.SelectedNode?.Tag as string;
+
+    // The tree: a node for each folder (inside its own folder's, before the templates) and each template; with
+    // words to search for, only the templates whose path from the templates folder has every one of them, every
+    // folder open. keep: the template to choose again (else the first one shown).
+    void Fill(string words, string? keep) {
+        var find = words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        tree.BeginUpdate();
+        tree.Nodes.Clear();
+        var folders = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
+        TreeNode? chosen = null;
+        foreach (var p in paths) {
+            var rel = Templates.Relative(p, root);
+            if (!find.All(w => rel.Contains(w, StringComparison.CurrentCultureIgnoreCase))) continue;
+            var ext = Path.GetExtension(p).ToLowerInvariant();
+            var node = new TreeNode(Path.GetFileNameWithoutExtension(p) + (ext == ".dotx" ? "" : $"  ({ext})")) { Tag = p };
+            Folder(Path.GetDirectoryName(rel) ?? "").Add(node);
+            if (string.Equals(p, keep, StringComparison.OrdinalIgnoreCase)) chosen = node;
+        }
+        if (find.Length > 0) tree.ExpandAll();
+        chosen ??= First(tree.Nodes);
+        tree.SelectedNode = chosen;
+        tree.EndUpdate();
+        chosen?.EnsureVisible();
+        ok.Enabled = Picked != null;
+
+        // (a folder's nodes; folders go before the templates, as they come in order: each new one is put after the
+        // folders already there)
+        TreeNodeCollection Folder(string rel) {
+            if (rel == "") return tree.Nodes;
+            if (folders.TryGetValue(rel, out var known)) return known.Nodes;
+            var parent = Folder(Path.GetDirectoryName(rel) ?? "");
+            var node = new TreeNode(Path.GetFileName(rel));
+            var at = 0;
+            while (at < parent.Count && parent[at].Tag == null) at++;
+            parent.Insert(at, node);
+            folders[rel] = node;
+            return node.Nodes;
+        }
+    }
+
+    // The first template shown (folders looked into in order).
+    static TreeNode? First(TreeNodeCollection nodes) {
+        foreach (TreeNode n in nodes) {
+            if (n.Tag != null) return n;
+            if (First(n.Nodes) is { } inside) return inside;
+        }
+        return null;
     }
 
     // A template from anywhere: chosen, it is the one the new document starts from (the dialog closes as for OK).

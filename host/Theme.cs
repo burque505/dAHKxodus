@@ -101,7 +101,7 @@ sealed record AppTheme(string Name, bool Dark, Color Background, Color Highlight
                     box.FlatStyle = FlatStyle.Flat;    // (a drop-down list honors BackColor only flat)
                     box.BackColor = field; box.ForeColor = ink;
                     break;
-                case TextBoxBase or ListBox or ListView or NumericUpDown:
+                case TextBoxBase or ListBox or ListView or TreeView or NumericUpDown:
                     c.BackColor = field; c.ForeColor = ink;
                     break;
                 case DataGridView grid:

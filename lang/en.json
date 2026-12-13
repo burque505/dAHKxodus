@@ -173,6 +173,7 @@
   "settings.ok": "OK",
   "settings.cancel": "Cancel",
 
+  "templates.search": "Search templates",
   "templates.title": "New from Template",
   "templates.hint": "The new document is untitled: saving it asks for a name, and the template stays as it is.",
   "templates.none": "There are no templates yet. Save a document as a template (File > Save as Template…), or copy .dotx files into:\n{0}\nBrowse… starts from a template kept anywhere else.",
