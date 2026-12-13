@@ -3218,6 +3218,8 @@ ribbon = mountRibbon("#app", {
   onMailings: (command) => post({ type: "mailings", command }),
   // Paste: Word's clipboard HTML names its pictures as files in the temporary folder, which the page cannot read; the
   // host reads them (EngineHost.ReadPastedImage). Pictures on the web the page fetches itself.
+  // Ctrl+click on a link to a web or mail address: the host opens it in the default browser or mail program.
+  onOpenLink: (url) => post({ type: "openLink", url }),
   resolvePasteImage: async (src) => {
     if (!/^(file|https?):/i.test(src) || !host?.hostObjects?.engine) return null;
     try { return (await host.hostObjects.engine.ReadPastedImage(src)) || null; } catch { return null; }

@@ -1162,6 +1162,21 @@ class MainForm : Form {
         Send(new { type = "blank", name = Untitled });
     }
 
+    /// <summary>A link the user Ctrl+clicked, as Word follows one: an absolute http, https or mailto address goes to the
+    /// program Windows has for it. Anything else (a file, a script, a relative address) is not run, only logged: the page
+    /// checks the same, and a document's link must never start a program.</summary>
+    static void OpenLink(string url) {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeMailto)) {
+            Log("link not followed (only web and mail addresses are): " + url);
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) {
+            Log("link: " + ex.Message);
+        }
+    }
+
     void OpenWithDialog() {
         if (asking) return;
         string? path;
@@ -1643,6 +1658,9 @@ class MainForm : Form {
                     if (m.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array)
                         Settings.Set("Fonts", "Recent", string.Join("|", names.EnumerateArray().Select(n => n.GetString() ?? "")
                             .Where(n => n != "" && !n.Contains('|'))));
+                    break;
+                case "openLink":    // Ctrl+click on a link to a web or mail address: the default browser or mail program opens it
+                    OpenLink(Str("url"));
                     break;
                 case "returnAddress":  // Mailings > Envelopes' return address, for the next envelope
                     if (measureOut != "") break;
