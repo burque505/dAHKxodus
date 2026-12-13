@@ -15,6 +15,7 @@ dAHKxodus's commands are on a ribbon, as Word's are:
 | **Review** | Comments, Track changes, markup, Accept and Reject, Compare |
 | **View** | Page view and Continuous, Outline, Zoom, Navigation Pane, Ruler, Bookmarks, Theme |
 | **Macros** | your macros, Record macro, Hotkeys, Event hooks, Ribbon buttons, Command palette |
+| **Extensions** | shown only when an extension adds commands to it |
 
 Tabs for what is selected appear beside them: the **Table** tabs in a table, **Picture Format** for a picture, **Shape Format** for a text box, **Header & Footer** in a header or footer, **Outlining** in Outline View.
 

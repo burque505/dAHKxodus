@@ -42,6 +42,23 @@ try {
         && names["find"].Args.Length = 10 && names["find"].Args[2] = "matchCase?" && names["find"].Args[10] = "index?",
         names.Count " commands")
     Check("help", InStr(Doc.Help(), "InsertText(text)"))
+    ; (an extension's command, as a Doc call: the measure run's own, host\Extensions.cs)
+    Check("extension command", names.Has("measureExtension") && names["measureExtension"].Group = "extension"
+        && Doc.MeasureExtension() = true, names.Has("measureExtension") ? "listed" : "not listed")
+    ; (one that takes arguments and answers a value; a refusal comes as a DocError with the extension's code)
+    callArgs := names.Has("measureExtensionCall") ? names["measureExtensionCall"].Args : []
+    try r := Doc.MeasureExtensionCall("abc", {one: 1, two: 2})
+    catch as e
+        r := {text: e.Message, values: "", bytes: ""}
+    Check("extension call", callArgs.Length = 2 && callArgs[2] = "values?" && r.text = "abc" && r.values = 2 && r.bytes = true,
+        r.text " " r.values " " r.bytes)
+    Check("extension call refused", ErrorCode(() => Doc.MeasureExtensionCall("refuse")) = "refused")
+    ; (an extension running an editor command: its value; the editor's refusal with its own code)
+    try r := Doc.MeasureExtensionCall("editor")
+    catch as e
+        r := {text: e.Message}
+    Check("extension runs an editor command", SubStr(r.text, 1, 7) = "editor:", r.text)
+    Check("extension's editor command refused", ErrorCode(() => Doc.MeasureExtensionCall("editorRefuse")) = "bad_arguments")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 

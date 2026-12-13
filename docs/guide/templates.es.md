@@ -2,11 +2,11 @@
 
 ## Plantillas
 
-Una plantilla es un documento del que se parte para hacer otros: un membrete, un escrito, un formulario. dAHKxodus guarda las suyas en una carpeta **Templates**, `%APPDATA%\dAHKxodus\Templates` (modo portable: `data\Templates`): plantillas de Word (`.dotx`, `.dotm`) y documentos comunes (`.docx`).
+Una plantilla es un documento del que se parte para hacer otros: un membrete, un escrito, un formulario. dAHKxodus guarda las suyas en una carpeta **Templates**, `%APPDATA%\dAHKxodus\Templates` (modo portable: `data\Templates`), salvo que elija otra en **Configuración > Carpeta de plantillas**: plantillas de Word (`.dotx`, `.dotm`) y documentos comunes (`.docx`).
 
-- **Archivo > Nuevo a partir de plantilla…** las lista e inicia un documento nuevo, sin título, a partir de la que usted elija. Su primer Guardar pide un nombre de .docx, así que la plantilla queda como estaba.
-- **Configuración > Los documentos nuevos empiezan con** una plantilla de la carpeta hace que **Nuevo** (Ctrl+N) empiece con ella.
-- **Guardar como > Plantilla de Word (\*.dotx)** guarda el documento como plantilla (el cuadro empieza en la carpeta Templates).
+- **Archivo > Nuevo a partir de plantilla…** las lista e inicia un documento nuevo, sin título, a partir de la que usted elija. Las carpetas que cree dentro de la carpeta Templates (por ejemplo `Préstamos` y `Escrituras`) agrupan sus plantillas: el cuadro las muestra como un árbol, y la casilla de arriba encuentra una plantilla por cualquier palabra de su nombre o de su carpeta, en todas las carpetas a la vez. Su primer Guardar pide un nombre de .docx, así que la plantilla queda como estaba. **Examinar…** parte de una plantilla guardada en cualquier otro lugar (un `.dotx`, `.dotm` o `.docx`); el cuadro recuerda su carpeta para la próxima vez.
+- **Configuración > Los documentos nuevos empiezan con** una plantilla de la carpeta (o de una carpeta dentro de ella) hace que **Nuevo** (Ctrl+N) empiece con ella.
+- **Guardar como > Plantilla de Word (\*.dotx)** guarda el documento como plantilla (el cuadro empieza en la carpeta Templates; abra o cree allí una de sus carpetas para ponerla en ese grupo).
 - **Archivo > Abrir** sobre una plantilla abre la plantilla misma, para cambiarla.
 
 Una plantilla con doble clic en el Explorador, o soltada en la ventana, inicia un documento nuevo a partir de ella, como en Word.

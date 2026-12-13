@@ -35,6 +35,7 @@
 #load "host\MarkupPdf.cs"
 #load "host\OpenDialog.cs"
 #load "host\Theme.cs"
+#load "host\Extensions.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -60,6 +61,7 @@ AppFolders.ProgramFolder = dir;
 MainForm.LogPath = Path.Combine(dir, "logs", "dahkxodus.log");
 MainForm.Log("---- start " + (start == "" ? "(no document)" : Path.GetFileName(start)) + (measureOut != "" ? " [measure]" : "")
     + (AppFolders.Portable ? " [portable]" : ""));
+DaxExtensions.Starting();    // (an extension's folders of its own: dax_extensions.cs)
 Settings.Init();
 Lang.Load();
 
@@ -96,7 +98,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.9";
+    public const string Version = "0.0.12.10";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -158,6 +160,8 @@ class MainForm : Form {
     // The template a new, untitled document was started from (its name, no extension): until the document is saved, its
     // mail merge settings (data source, field matches, file-name pattern) are the template's. "" for anything else.
     string templateKey = "";
+    // That template's file (full path), "" when templateKey is.
+    string templatePath = "";
     bool fromFile;  // the document came from a file (a template, a merge, a Compare result): not an untouched blank
     bool importNotice;      // say on the status bar, once the page has it open, what the document was converted from
     // The document removes personal information on save (host\Privacy.cs): its new comments and changes are by
@@ -254,6 +258,30 @@ class MainForm : Form {
         await web.EnsureCoreWebView2Async(env);
         Log($"dAHKxodus {Version}, webview2 ready {clock.ElapsedMilliseconds} ms (runtime {env.BrowserVersionString})");
         DaxExtensions.Started(this);
+        // (a measure run's own extension command: the page checks it is drawn, listed and runs; host\Extensions.cs)
+        if (measureOut != "") AddCommand(new("measureExtension", "Measure extension", async w => {
+            var bytes = await w.DocumentBytesAsync();
+            Log($"measure: extension command ran on {w.DocumentName} ({bytes?.Length ?? 0:N0} bytes)");
+            w.Send(new { type = "measureReply", what = "extension", ok = bytes is { Length: > 0 } });
+        }) { Tip = "A measure run's extension command.", FileMenu = true, Tab = "mailings", Group = "Measure" });
+        // (one on the extensions' own tab, which shows because of it)
+        if (measureOut != "") AddCommand(new("measureExtensionTab", "Measure tab", w => {
+            w.Send(new { type = "measureReply", what = "extension", ok = true });
+            return Task.CompletedTask;
+        }) { Tip = "A measure run's command on the Extensions tab.", Tab = "extensions", Group = "Measure" });
+        // (and one that takes a script's arguments and answers a value: tests\doc-check.ahk calls it)
+        if (measureOut != "") AddCommand(new("measureExtensionCall", "Measure extension call", w => Task.CompletedTask) {
+            Args = ["text", "values?"], Returns = "{text, values (how many), bytes (whether the document was read)}",
+            Call = async (w, args) => {
+                var text = args["text"]?.ToString() ?? "";
+                if (text == "refuse") throw new ExtensionCallError("refused", "measureExtensionCall: refused, as asked");
+                // (an editor command run from an extension: its value; a refusal keeps the editor's code)
+                if (text == "editor") return new JsonObject { ["text"] = "editor:" + await w.EditorAsync("paragraphText"), ["values"] = 0, ["bytes"] = false };
+                if (text == "editorRefuse") await w.EditorAsync("insertRow", new JsonObject { ["where"] = "nowhere" });
+                var bytes = await w.DocumentBytesAsync();
+                return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
+            },
+        });
         var cw = web.CoreWebView2;
         // The browser's own keys (Ctrl+S saves the page, Ctrl+P prints it, F5 reloads it, Ctrl+N opens a browser window,
         // ...) are off: the page gets those keys and acts as a word processor does. Editing keys are not affected.
@@ -486,6 +514,7 @@ class MainForm : Form {
     void SendUi() => Send(new {
         type = "ui", locale = Lang.Locale, units = Lang.T("page.units"), settings = Lang.T("page.settings"), settingsTip = Lang.T("page.settingsTip"),
         ahk = Lang.T("page.ahk"), ahkTip = Lang.T("page.ahkTip"), macros = Lang.T("page.macros"), macrosTip = Lang.T("page.macrosTip"),
+        extensions = Lang.T("page.extensions"),
         close = Lang.T("page.close"), closeTip = Lang.T("page.closeTip"), hint = Lang.T("page.hint"),
         closeDocument = Lang.T("page.closeDocument"), closeDocumentTip = Lang.T("page.closeDocumentTip"),
         print = Lang.T("page.print"), printTip = Lang.T("page.printTip"), pdf = Lang.T("page.pdf"), pdfTip = Lang.T("page.pdfTip"),
@@ -630,6 +659,7 @@ class MainForm : Form {
             newName = asNew ? resultName ?? "" : "";
             // (a merge's result is not from a template: its temp file's name means nothing)
             templateKey = asNew && !merged ? Path.GetFileNameWithoutExtension(path) : "";
+            templatePath = templateKey != "" ? Path.GetFullPath(path) : "";
             fromFile = true;
             importNotice = imported;
             privacy = Privacy.Removes(bytes);
@@ -902,6 +932,109 @@ class MainForm : Form {
         NewFromTemplate(temp);
     }
 
+    // ---- Extensions (host\Extensions.cs; dax_extensions.cs sets them up: an extension, e.g. dAHKxodus Pro)
+
+    // The commands extensions added (AddCommand), for every window, in the order added.
+    static readonly List<ExtensionCommand> ExtensionCommands = new();
+    // Script calls the program answers that HostCommands doesn't list: no extension command may take their names.
+    static readonly HashSet<string> ReservedScriptNames = new(StringComparer.OrdinalIgnoreCase) { "subscribe", "unsubscribe", "commands", "measureDone" };
+    // The editor's command names (window.dax.commands()), read once: an extension command doesn't take one of them.
+    static HashSet<string>? editorCommandNames;
+
+    /// Adds a command (host\Extensions.cs), or replaces the one with its name; the windows already open show it at once.
+    /// Call it from DaxExtensions.Started: each window calls that, and adding the same command again changes nothing.
+    public static void AddCommand(ExtensionCommand command) {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(command.Name, "^[a-z][A-Za-z0-9]*$"))
+            throw new ArgumentException($"an extension command's name is a word in lowerCamel (myCommand), not \"{command.Name}\"");
+        if (HostCommands.Any(c => c.name.Equals(command.Name, StringComparison.OrdinalIgnoreCase)) || ReservedScriptNames.Contains(command.Name))
+            throw new ArgumentException($"\"{command.Name}\" is one of dAHKxodus's own commands");
+        var i = ExtensionCommands.FindIndex(c => c.Name.Equals(command.Name, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0) ExtensionCommands[i] = command; else ExtensionCommands.Add(command);
+        Everywhere(w => w.SendExtensionCommands());
+    }
+
+    // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
+    void SendExtensionCommands() => Send(new { type = "extensionCommands", commands = ExtensionCommands.Select(c => new {
+        name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group }).ToArray() });
+
+    static ExtensionCommand? FindExtensionCommand(string name) =>
+        ExtensionCommands.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    async Task<HashSet<string>> EditorCommandNamesAsync() => editorCommandNames ??=
+        ((await PageCallAsync("window.dax.commands()") as JsonArray) ?? new JsonArray())
+            .Select(c => c?["name"]?.ToString() ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // A command chosen (the File menu, its button, the palette) or called by a script: it runs on this window, unless a
+    // dialog is up. False when there is no such command, a dialog is up, or it failed (logged and shown).
+    async Task<bool> RunExtensionCommandAsync(string name) {
+        var command = FindExtensionCommand(name);
+        if (command == null) { Log("extension: no command " + name); return false; }
+        if (asking) return false;
+        Log("extension: " + command.Name);
+        try {
+            await command.Run(this);
+            return true;
+        } catch (Exception ex) {
+            Log($"extension: {command.Name} failed: {ex}");
+            if (measureOut == "") MessageBox.Show(this, Lang.T("extension.failed", command.Label, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+    }
+
+    // What an extension's command can do with its window.
+
+    /// The document as Save would write it (a .docx), without saving; null when the page couldn't give it.
+    public Task<byte[]?> DocumentBytesAsync() => SnapshotAsync();
+    /// The document's name, as the title bar has it.
+    public string DocumentName => DocName;
+    /// The document's file; "" until it is saved.
+    public string DocumentPath => current;
+    /// The template an untitled document was started from (its file name without the extension); "" for any other.
+    public string DocumentTemplate => current == "" ? templateKey : "";
+    /// That template's file (its full path; e.g. for files a template names by a path relative to its folder); "" for any
+    /// other document.
+    public string DocumentTemplatePath => current == "" ? templatePath : "";
+    /// A new untitled document from a .docx's bytes: in a new window, or in this one if it holds only an untouched new
+    /// document (as a mail merge's result).
+    public void OpenNewDocument(byte[] bytes) => OpenMerged(bytes);
+    /// This window's document replaced by a new untitled one from a .docx's bytes, as a script's Doc.Merge does (the
+    /// script goes on with it): the user is asked first to save unsaved changes, as New asks. True once it is in the
+    /// editor; false when the user kept the document.
+    public async Task<bool> ReplaceDocumentAsync(byte[] bytes) {
+        if (!await CanDiscard(hooks: false)) return false;
+        var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+        File.WriteAllBytes(temp, bytes);
+        MergedFiles.Add(temp);
+        return await WaitForDocument(() => OpenFile(temp, quiet: true, asNew: true));
+    }
+    /// A line on the status bar.
+    public void ShowStatus(string text) => SendStatus(text);
+    /// A dialog of the extension's own: show opens it with this window as its owner. Meanwhile, as for dAHKxodus's own
+    /// dialogs, nothing else asks (another dialog, a script's call waits or is refused).
+    public T Ask<T>(Func<IWin32Window, T> show) {
+        var was = asking;
+        asking = true;
+        try { return show(this); } finally { asking = was; }
+    }
+    /// Runs one of the editor's commands (window.dax.commands(): insertText, selectedText, tableInfo ...) on this
+    /// window's document, as a script's Doc call does, and answers its value (null for none). Throws ExtensionCallError
+    /// with the editor's code ("refused", "bad_arguments" ...) when the editor refuses it. For a window of the extension's
+    /// own that works on the document while it stays open (a modeless one; a dialog shown with Ask can call it too).
+    public async Task<JsonNode?> EditorAsync(string command, JsonObject? args = null) {
+        var answer = await PageAwaitAsync($"window.dax.exec({JsonSerializer.Serialize(command)}, {(args ?? new JsonObject()).ToJsonString()})") as JsonObject
+            ?? throw new ExtensionCallError("error", $"{command}: the editor did not answer");
+        if (answer["error"] is JsonNode error)
+            throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
+        return answer["result"]?.DeepClone();
+    }
+    /// Brings this window forward with the document focused (the caret where it was): after a window of the
+    /// extension's own put something in.
+    public void FocusDocument() {
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        web.Focus();
+    }
+
     // ---- Review > Compare (host\Compare.cs, host\CompareDialog.cs)
 
     // Comparison results on their way to a window: the temp file (in MergedFiles too) and the name the new document has.
@@ -1027,12 +1160,27 @@ class MainForm : Form {
 
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
-        current = importedFrom = newName = templateKey = ""; fromFile = false;
+        current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
         newMacro = false;
         dirty = recovered = false;
         ClearRecovery();
         UpdateTitle();
         Send(new { type = "blank", name = Untitled });
+    }
+
+    /// <summary>A link the user Ctrl+clicked, as Word follows one: an absolute http, https or mailto address goes to the
+    /// program Windows has for it. Anything else (a file, a script, a relative address) is not run, only logged: the page
+    /// checks the same, and a document's link must never start a program.</summary>
+    static void OpenLink(string url) {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeMailto)) {
+            Log("link not followed (only web and mail addresses are): " + url);
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) {
+            Log("link: " + ex.Message);
+        }
     }
 
     void OpenWithDialog() {
@@ -1206,7 +1354,7 @@ class MainForm : Form {
         current = Path.GetFullPath(path);
         importedFrom = "";
         if (mergeKeyBefore != "") KeepTemplateMergeSettings(mergeKeyBefore);
-        templateKey = "";
+        templateKey = templatePath = "";
         Log($"saved {Path.GetFileName(current)} ({bytes.Length:N0} bytes)");
         if (measureOut == "") { RecentFiles.Add(current); Everywhere(w => w.SendRecent()); }
         // The page marks the document saved (its ribbon's markSaved) and answers "dirty" false; the title loses its
@@ -1319,6 +1467,7 @@ class MainForm : Form {
                     SendListDefaults();
                     SendHeadlineLists();
                     SendFindOptions();
+                    SendExtensionCommands();
                     pageReady = true;
                     StartAutosave();
                     // A copy left behind by a dAHKxodus that didn't close normally, offered before anything opens.
@@ -1345,6 +1494,10 @@ class MainForm : Form {
                     if (importNotice) { importNotice = false; Send(new { type = "notice", text = Lang.T("import.converted", Path.GetFileName(importedFrom)) }); }
                     SendUser();
                     break;
+                case "extensionCommand":    // an extension's command chosen (host\Extensions.cs), outside the page's message
+                    var extensionName = Str("name");
+                    BeginInvoke(async () => await RunExtensionCommandAsync(extensionName));
+                    break;
                 case "compareRequest":    // Review > Compare... (the dialog runs its own loop: not inside the page's message)
                     BeginInvoke(CompareDocuments);
                     break;
@@ -1370,7 +1523,7 @@ class MainForm : Form {
                     documentWait?.TrySetResult(false);
                     documentWait = null;
                     if (!scriptOpen) MessageBox.Show(this, Lang.T("file.openFailed", DocName, Str("error")), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    current = importedFrom = newName = templateKey = ""; fromFile = false;
+                    current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
                     Send(new { type = "blank", name = Untitled });
@@ -1511,6 +1664,9 @@ class MainForm : Form {
                     if (m.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array)
                         Settings.Set("Fonts", "Recent", string.Join("|", names.EnumerateArray().Select(n => n.GetString() ?? "")
                             .Where(n => n != "" && !n.Contains('|'))));
+                    break;
+                case "openLink":    // Ctrl+click on a link to a web or mail address: the default browser or mail program opens it
+                    OpenLink(Str("url"));
                     break;
                 case "returnAddress":  // Mailings > Envelopes' return address, for the next envelope
                     if (measureOut != "") break;
@@ -2110,14 +2266,23 @@ class MainForm : Form {
                     if (c.returns != null) info["returns"] = c.returns;
                     list.Add(info);
                 }
+                // (an extension's commands, but none that would hide one of the editor's)
+                var editorNames = await EditorCommandNamesAsync();
+                foreach (var c in ExtensionCommands.Where(c => !editorNames.Contains(c.Name)))
+                    list.Add(new JsonObject {
+                        ["name"] = c.Name, ["group"] = "extension", ["description"] = c.Tip != "" ? c.Tip : c.Label,
+                        ["args"] = new JsonObject(c.Args.Select(a => KeyValuePair.Create(a, (JsonNode?)(a.StartsWith("values") ? "object or string" : "string")))),
+                        ["order"] = new JsonArray(c.Args.Select(a => (JsonNode?)a).ToArray()),
+                        ["returns"] = c.Call != null ? c.Returns : "true once it has run; false when it could not (a dialog was up, or it failed)",
+                    });
                 return Ok(list);
             case "new":
                 NotAsking();
                 var template = OptArg("template") ?? "";
                 if (template != "" && !Path.IsPathRooted(template)) {
-                    // (a name alone: the templates folder's file of that name, .dotx first)
-                    template = new[] { "", ".dotx", ".dotm", ".docx" }.Select(ext => Path.Combine(Templates.Folder, template + ext))
-                        .FirstOrDefault(File.Exists) ?? Path.Combine(Templates.Folder, template);
+                    // (a name alone: the templates folder's file of that name, .dotx first, else one in its folders;
+                    // Loans\Note: the one in that folder)
+                    template = Templates.Find(template) ?? Path.Combine(Templates.Folder, template);
                 }
                 if (template != "" && !File.Exists(template)) throw new ScriptError("refused", $"new: there is no template {template}");
                 var newValues = MergeValues(name, args);
@@ -2147,11 +2312,7 @@ class MainForm : Form {
                     if (filled == null) return Ok(false);
                 }
                 // (this window's document becomes the merged one, untitled: the script goes on with it)
-                if (!await CanDiscard(hooks: false)) return Ok(false);
-                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
-                File.WriteAllBytes(temp, filled);
-                MergedFiles.Add(temp);
-                return Ok(await WaitForDocument(() => OpenFile(temp, quiet: true, asNew: true)));
+                return Ok(await ReplaceDocumentAsync(filled));
             }
             case "open":
                 NotAsking();
@@ -2293,6 +2454,19 @@ class MainForm : Form {
                 Log($"measure: doc api {(good ? "ok" : "FAILED")}: {OptArg("text")}");
                 measureDocDone?.TrySetResult(good);
                 return Ok(null);
+        }
+        // An extension's command (one with an editor command's name stays the editor's).
+        if (FindExtensionCommand(name) is { } extension && !(await EditorCommandNamesAsync()).Contains(name)) {
+            NotAsking();
+            if (extension.Call == null) return Ok(await RunExtensionCommandAsync(extension.Name));
+            Log("extension: " + extension.Name + " (a script's call)");
+            // (out of the call's message first, as Merge's dialog: a dialog the command shows is then an ordinary one)
+            await Task.Yield();
+            try {
+                return Ok(await extension.Call(this, args));
+            } catch (ExtensionCallError ex) {
+                throw new ScriptError(ex.Code, ex.Message);
+            }
         }
         // An editor command: the page runs it (ribbon.exec) and answers {result} or {error, code}; a command that takes
         // a while (paste) answers when it is done.

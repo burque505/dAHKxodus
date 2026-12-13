@@ -1,5 +1,5 @@
 // The Settings dialog (the ribbon's Settings button, Ctrl+,): the user's name and initials, the language, the recent
-// list's length, opening the last document at the start, the template new documents start from, and how often a recovery copy is saved. OK writes them to
+// list's length, opening the last document at the start, the templates folder and the template new documents start from, and how often a recovery copy is saved. OK writes them to
 // settings.ini in one go; MainForm then applies them to the open window. Loaded by dAHKxodus.cs (#load).
 using System.Diagnostics;
 using System.Drawing;
@@ -12,7 +12,8 @@ public sealed class SettingsDialog : Form {
     readonly NumericUpDown autosave = new() { Minimum = 0, Maximum = 120, Width = 70 };
     readonly CheckBox openLast = new() { AutoSize = true };
     readonly ComboBox newFrom = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-    readonly List<string> newFromNames = new();    // ("" = a blank document; else a file name in Templates.Folder)
+    readonly List<string> newFromNames = new();    // ("" = a blank document; else a path from the templates folder: Note.dotx, Loans\Note.dotx)
+    readonly TextBox templatesFolder = new() { Width = 260 };
     readonly List<string> codes = new();
 
     public SettingsDialog() {
@@ -46,10 +47,20 @@ public sealed class SettingsDialog : Form {
         autosave.Value = Math.Clamp(Settings.GetInt("General", "AutosaveMinutes", 10), 0, 120);
         openLast.Text = Lang.T("settings.openLast");
         openLast.Checked = Settings.GetBool("General", "OpenLastAtStart", false);
-        newFrom.Items.Add(Lang.T("settings.newBlank"));
-        newFromNames.Add("");
-        foreach (var t in Templates.List()) { newFrom.Items.Add(Path.GetFileNameWithoutExtension(t)); newFromNames.Add(Path.GetFileName(t)); }
-        newFrom.SelectedIndex = Math.Max(0, newFromNames.FindIndex(n => string.Equals(n, Settings.Get("General", "NewFrom"), StringComparison.OrdinalIgnoreCase)));
+        // the templates folder (empty: the default, shown greyed); the templates offered follow it as it is changed
+        templatesFolder.Text = Settings.Get("Templates", "Folder").Trim();
+        templatesFolder.PlaceholderText = Templates.DefaultFolder;
+        FillNewFrom(Settings.Get("General", "NewFrom"));
+        templatesFolder.TextChanged += (s, e) => FillNewFrom(newFromNames[Math.Max(0, newFrom.SelectedIndex)]);
+        var browseFolder = new Button { Text = Lang.T("templates.browse"), AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
+        browseFolder.Click += (s, e) => {
+            using var dlg = new FolderBrowserDialog { Description = Lang.T("settings.templatesFolderPick"), UseDescriptionForTitle = true, SelectedPath = ChosenTemplatesFolder };
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+                templatesFolder.Text = string.Equals(dlg.SelectedPath, Templates.DefaultFolder, StringComparison.OrdinalIgnoreCase) ? "" : dlg.SelectedPath;
+        };
+        var folderRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        folderRow.Controls.Add(templatesFolder);
+        folderRow.Controls.Add(browseFolder);
 
         var grid = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         void Heading(string text) {
@@ -76,6 +87,7 @@ public sealed class SettingsDialog : Form {
         Row(Lang.T("settings.language"), language);
         Row(Lang.T("settings.recent"), recent);
         Row(Lang.T("settings.autosave"), autosave);
+        Row(Lang.T("settings.templatesFolder"), folderRow);
         Row(Lang.T("settings.newFrom"), newFrom);
         Whole(openLast);
 
@@ -106,6 +118,25 @@ public sealed class SettingsDialog : Form {
         ok.Click += (s, e) => Store();
     }
 
+    string ChosenTemplatesFolder => templatesFolder.Text.Trim() is { Length: > 0 } chosen ? Environment.ExpandEnvironmentVariables(chosen) : Templates.DefaultFolder;
+
+    // A blank document, then the templates in the folder now chosen; keep: the file name to keep chosen.
+    void FillNewFrom(string keep) {
+        newFrom.BeginUpdate();
+        newFrom.Items.Clear();
+        newFromNames.Clear();
+        newFrom.Items.Add(Lang.T("settings.newBlank"));
+        newFromNames.Add("");
+        var folder = ChosenTemplatesFolder;
+        foreach (var t in Templates.ListIn(folder)) {
+            var rel = Templates.Relative(t, folder);    // (a template inside a folder: Loans\Note)
+            newFrom.Items.Add(Path.Combine(Path.GetDirectoryName(rel) ?? "", Path.GetFileNameWithoutExtension(t)));
+            newFromNames.Add(rel);
+        }
+        newFrom.SelectedIndex = Math.Max(0, newFromNames.FindIndex(n => string.Equals(n, keep, StringComparison.OrdinalIgnoreCase)));
+        newFrom.EndUpdate();
+    }
+
     void Store() {
         Settings.Update(() => {
             Settings.Set("User", "Name", name.Text.Trim());
@@ -114,6 +145,7 @@ public sealed class SettingsDialog : Form {
             Settings.Set("General", "RecentMax", ((int)recent.Value).ToString());
             Settings.Set("General", "AutosaveMinutes", ((int)autosave.Value).ToString());
             Settings.Set("General", "OpenLastAtStart", openLast.Checked ? "1" : "0");
+            Settings.Set("Templates", "Folder", templatesFolder.Text.Trim());
             Settings.Set("General", "NewFrom", newFromNames[Math.Max(0, newFrom.SelectedIndex)]);
         });
         RecentFiles.Trim();

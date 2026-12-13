@@ -5,8 +5,12 @@ using System.Text;
 // dAHKxodus's own files: settings.ini (and the recent documents in it) in %APPDATA%\dAHKxodus, this computer's state
 // (WebView2's profile, recovery copies) in %LOCALAPPDATA%\dAHKxodus. In portable mode, a file named "portable" or
 // "portable.txt" beside the program, all of them go in a "data" folder beside it instead, so the folder can be carried
-// to another computer with them. (As AhkWord's AppFolders.)
+// to another computer with them. (As AhkWord's AppFolders.) An extension can give its program folders of its own, another
+// Name, before anything is read (dax_extensions.cs, DaxExtensions.Starting: dAHKxodus Pro's are "dAHKxodus Pro").
 public static class AppFolders {
+    /// The folders' name in %APPDATA% and %LOCALAPPDATA% (not in portable mode: data beside the program).
+    public static string Name { get; set; } = "dAHKxodus";
+
     /// The program's folder (dAHKxodus.ahk's): set before anything else is read.
     public static string ProgramFolder { get; set; } = AppContext.BaseDirectory;
 
@@ -25,11 +29,11 @@ public static class AppFolders {
 
     /// The settings' folder (roaming).
     public static string Roaming => Portable ? Path.Combine(ProgramFolder, "data")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "dAHKxodus");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Name);
 
     /// This computer's state: WebView2's profile, recovery copies.
     public static string Local => Portable ? Path.Combine(ProgramFolder, "data")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dAHKxodus");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name);
 }
 
 // settings.ini in AppFolders.Roaming: sections and key=value lines, UTF-8, comments (;) kept. Read when first needed,
