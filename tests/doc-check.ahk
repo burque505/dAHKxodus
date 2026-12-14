@@ -155,10 +155,11 @@ try {
     pdf := A_ScriptDir "\..\logs\measure-doc.pdf"
     try FileDelete(pdf)
     Check("exportPdf", Doc.ExportPdf(pdf) = true && FileExist(pdf))
-    for ext in [".html", ".md", ".txt"] {
+    for ext in [".html", ".md", ".txt", ".rtf"] {
         copy := A_ScriptDir "\..\logs\measure-doc" ext
         try FileDelete(copy)
         Check("saveCopy " ext, Doc.SaveCopy(copy) = true && InStr(FileRead(copy, "UTF-8"), "Hello from Doc.ahk")
+            && (ext != ".rtf" || SubStr(FileRead(copy, "UTF-8"), 1, 6) = "{\rtf1")    ; (RTF: Reglet's writer, not a text copy)
             && Doc.Path = Doc_FullPath(path), copy)
     }
 

@@ -5,7 +5,7 @@ dAHKxodus is a preview: most of what a word processor needs is there, and some i
 ## Files
 
 - Nothing saves to .doc, RTF or OpenDocument (.odt): they open, and save as .docx.
-- Save a Copy As: Markdown has no pictures yet; tracked changes are accepted and comments left out in every copy.
+- Save a Copy As: Markdown has no pictures yet; tracked changes are accepted and comments left out in a web page, Markdown or plain text copy. An RTF copy keeps them, but a tracked formatting change comes out as the new formatting, unmarked.
 - Snippets, like a paste, bring text, paragraphs, lists, tables, links and pictures, not fields, footnotes, comments or tracked changes.
 
 ## Long documents

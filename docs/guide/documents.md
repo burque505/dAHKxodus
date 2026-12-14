@@ -11,7 +11,7 @@ The **File** menu (the File tab, or Alt+F) has New, Open, Save, Save As, the rec
 | **Open…** | Ctrl+O: a Word document (.docx), template (.dotx, .dotm), Word 97-2003 document (.doc), RTF file or OpenDocument text (.odt) |
 | **Save** | Ctrl+S; a document that has no file yet asks where |
 | **Save As…** | F12 or Ctrl+Shift+S: a .docx, or a Word template (.dotx) |
-| **Save a Copy As…** | a web page, Markdown or plain text (see [Printing, PDF and other formats](printing.md)) |
+| **Save a Copy As…** | a web page, Markdown, plain text or RTF (see [Printing, PDF and other formats](printing.md)) |
 | **Print…**, **Export to PDF…** | see [Printing, PDF and other formats](printing.md) |
 | **Settings** | Ctrl+, (also a button beside Save); see [Settings and folders](../reference/settings.md) |
 | **Close Document** | Ctrl+W: the document closes, the window stays with a new blank one |

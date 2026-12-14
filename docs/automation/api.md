@@ -103,7 +103,7 @@ Doc.SaveCopy(path)
 
 *path*: text · returns: true once written
 
-Write a copy in another format, by path's extension: .html (a web page), .md (Markdown) or .txt (plain text). The document stays as it is.
+Write a copy in another format, by path's extension: .html (a web page), .md (Markdown), .txt (plain text) or .rtf (Rich Text Format). The document stays as it is.
 
 ## Editing
 

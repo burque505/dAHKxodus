@@ -1889,7 +1889,7 @@ class MainForm : Form {
 
     // ---- Save a Copy As
 
-    // The document in another format (Formats: .html, .md, .txt), from the bytes Save would write; the window goes on
+    // The document in another format (Formats: .html, .md, .txt, .rtf), from the bytes Save would write; the window goes on
     // with the .docx, which stays as it is (changed or not). Quiet (a script's Doc.SaveCopy): no dialog, no message.
     async Task<bool> SaveCopyAsync(string? path, bool quiet = false) {
         if (asking || web.CoreWebView2 == null || !pageReady) return false;
@@ -2163,7 +2163,7 @@ class MainForm : Form {
         ("open", "file", "Open a .docx (asks to save the one open first, if it has changes). A template (.dotx, .dotm) opens to be edited.", ["path"], "true, or false when it could not be opened or the user cancelled"),
         ("save", "file", "Save the document: to its file (asking where if it has none), or to path.", ["path?"], "true once written, false when not"),
         ("exportPdf", "file", "Write the document's pages as a PDF. markup \"balloons\" prints it showing markup as Word does (tracked changes marked, comments in balloons beside each page, a comment cut short there printed in full after the last page); \"endnotes\" lists the comments after the text instead. Without it, the pages as the page view shows them.", ["path", "markup?"], "true once written"),
-        ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown) or .txt (plain text). The document stays as it is.", ["path"], "true once written"),
+        ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown), .txt (plain text) or .rtf (Rich Text Format). The document stays as it is.", ["path"], "true once written"),
         ("print", "file", "Show the print dialog.", [], null),
         ("closeDocument", "file", "Close the document (asks to save a changed one) and keep the window, with a new blank document.", [], "true when it closed; false when the user chose Cancel"),
         ("close", "file", "Close this window (asks to save a changed document); dAHKxodus ends with its last window.", [], null),
@@ -2334,7 +2334,7 @@ class MainForm : Form {
             case "saveCopy":
                 NotAsking();
                 var copyPath = Path.GetFullPath(Arg("path"));
-                if (!Formats.Supported(copyPath)) throw new ScriptError("bad_arguments", "saveCopy: a copy is .html, .md or .txt, not " + Path.GetExtension(copyPath));
+                if (!Formats.Supported(copyPath)) throw new ScriptError("bad_arguments", "saveCopy: a copy is .html, .md, .txt or .rtf, not " + Path.GetExtension(copyPath));
                 return Ok(await SaveCopyAsync(copyPath, quiet: true));
             case "print":
                 NotAsking();

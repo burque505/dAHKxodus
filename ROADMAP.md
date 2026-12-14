@@ -61,9 +61,9 @@ dAHKxodus itself adds what only a Windows program can: files, printing, AutoHotk
   shown to 8.5 s with its first pages after 1.6 s); File > Close Document (Ctrl+W); View > Theme (AhkWord's eight
   themes, the page kept white with black text)
 
-Not scheduled: saving to RTF, .doc or .odt, when a converter good enough turns up (none passed so far). Opening
-OpenDocument text (.odt) is done, through Reglet (also the fallback for .doc and RTF files the main converters can't
-read).
+Not scheduled: saving to .doc or .odt, when a converter good enough turns up (none passed so far; Reglet's ODT writer
+needs fixes first). Opening OpenDocument text (.odt) is done, through Reglet (also the fallback for .doc and RTF files the
+main converters can't read), and Save a Copy As writes RTF through Reglet.
 
 Alongside every milestone: faster opening of long documents, and the fork kept level with Docxodus itself; in page
 view, laying out only the pages from an edit on (today an edit that overfills a page lays out the whole document
