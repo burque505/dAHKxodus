@@ -2,7 +2,7 @@
   "language.name": "English",
 
   "file.untitled": "untitled.docx",
-  "file.filterOpen": "Word documents and templates (*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf)|*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf|Word 97-2003 documents (*.doc)|*.doc|Rich Text Format (*.rtf)|*.rtf|All files (*.*)|*.*",
+  "file.filterOpen": "Documents and templates (*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf;*.odt)|*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf;*.odt|Word 97-2003 documents (*.doc)|*.doc|Rich Text Format (*.rtf)|*.rtf|OpenDocument text (*.odt)|*.odt|All files (*.*)|*.*",
   "file.filterSave": "Word document (*.docx)|*.docx|Word macro-enabled document (*.docm)|*.docm|Word template (*.dotx)|*.dotx|Word macro-enabled template (*.dotm)|*.dotm",
   "file.filterTemplate": "Word template (*.dotx)|*.dotx|Word macro-enabled template (*.dotm)|*.dotm",
   "file.openFailed": "dAHKxodus could not open {0}:\n\n{1}",

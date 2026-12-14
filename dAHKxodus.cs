@@ -11,6 +11,13 @@
 #r "lib\docsharp\DocSharp.Binary.Common.dll"
 #r "lib\docsharp\DocSharp.Binary.Doc.dll"
 // (opening .doc: build-docsharp.ps1 builds it from the DocSharp fork and copies it here)
+#r "lib\reglet\Reglet.Core.dll"
+#r "lib\reglet\Reglet.Fonts.dll"
+#r "lib\reglet\Reglet.Docx.dll"
+#r "lib\reglet\Reglet.Odt.dll"
+#r "lib\reglet\Reglet.Rtf.dll"
+#r "lib\reglet\Reglet.Doc.dll"
+// (opening .odt, and .doc or RTF the converters above can't read: build-reglet.ps1 builds it from the Reglet fork)
 #load "host\Settings.cs"
 #load "host\Lang.cs"
 #load "host\SettingsDialog.cs"

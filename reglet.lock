@@ -1,0 +1,6 @@
+# The Reglet fork commit dAHKxodus's OpenDocument (.odt) converter is built from (and the fallback for .doc and RTF
+# files the main converters can't read). build-reglet.ps1 builds exactly this commit and refuses any other. To move to
+# a newer fork commit: check it out in the fork's clone, build with -UpdateLock, test, commit this file.
+repo=https://github.com/burque505/Reglet
+branch=fix/import-fidelity
+commit=54ff728f4eb77084aa2325a2d25c698d3a7de9ae

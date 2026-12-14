@@ -23,4 +23,4 @@ See [For developers](../developers.md).
 - **Microsoft Office**: dAHKxodus takes your name and initials from Office's user information when it is installed. An Access database as a mail-merge data source needs the Access Database Engine, which comes with Office.
 - **AutoHotkey v2** installed, to write and edit your own macros in an editor of your choice.
 
-Opening Word 97-2003 (.doc) and RTF files needs neither Word nor LibreOffice.
+Opening Word 97-2003 (.doc), RTF and OpenDocument text (.odt) files needs neither Word nor LibreOffice.

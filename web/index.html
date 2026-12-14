@@ -3168,8 +3168,8 @@ function showNotice(text) {
   for (const type of ["keydown", "pointerdown"]) document.addEventListener(type, done, true);
 }
 
-// (.doc, .rtf: the host converts it, host\Import.cs)
-const isWordFile = (f) => /\.(docx|docm|dotx|dotm|doc|rtf)$/i.test(f.name);
+// (.doc, .rtf, .odt: the host converts it, host\Import.cs)
+const isWordFile = (f) => /\.(docx|docm|dotx|dotm|doc|rtf|odt)$/i.test(f.name);
 window.addEventListener("dragover", (e) => {
   if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
 }, true);

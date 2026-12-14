@@ -2,7 +2,7 @@
   "language.name": "Español",
 
   "file.untitled": "sin título.docx",
-  "file.filterOpen": "Documentos y plantillas de Word (*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf)|*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf|Documentos de Word 97-2003 (*.doc)|*.doc|Formato de texto enriquecido (*.rtf)|*.rtf|Todos los archivos (*.*)|*.*",
+  "file.filterOpen": "Documentos y plantillas (*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf;*.odt)|*.docx;*.docm;*.dotx;*.dotm;*.doc;*.rtf;*.odt|Documentos de Word 97-2003 (*.doc)|*.doc|Formato de texto enriquecido (*.rtf)|*.rtf|Texto de OpenDocument (*.odt)|*.odt|Todos los archivos (*.*)|*.*",
   "file.filterSave": "Documento de Word (*.docx)|*.docx|Documento de Word habilitado para macros (*.docm)|*.docm|Plantilla de Word (*.dotx)|*.dotx|Plantilla de Word habilitada para macros (*.dotm)|*.dotm",
   "file.filterTemplate": "Plantilla de Word (*.dotx)|*.dotx|Plantilla de Word habilitada para macros (*.dotm)|*.dotm",
   "file.openFailed": "dAHKxodus no pudo abrir {0}:\n\n{1}",
