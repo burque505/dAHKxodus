@@ -121,13 +121,25 @@ public sealed class MergeDialog : Form {
         var dataRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0) };
         var open = new Button { Text = Lang.T("mergeData.open"), AutoSize = true };
         var paste = new Button { Text = Lang.T("mergeData.paste"), AutoSize = true };
+        // (extensions' sources, host\Extensions.cs: a menu of them, when there are any)
+        var more = new Button { Text = Lang.T("mergeData.more"), AutoSize = true, Visible = MainForm.MergeSources.Count > 0 };
         recipients.Text = Lang.T("mergeData.recipients");
         matchButton.Text = Lang.T("mergeData.match");
         clear.Text = Lang.T("mergeData.clear");
         source.Text = Lang.T("mergeData.none");
         dataRow.Controls.AddRange([new Label { Text = Lang.T("mergeData.source"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 6, 0) },
-            source, open, paste, recipients, matchButton, clear]);
+            source, open, more, paste, recipients, matchButton, clear]);
         open.Click += (s, e) => OpenSource();
+        more.Click += (s, e) => {
+            var menu = new ContextMenuStrip();
+            foreach (var extension in MainForm.MergeSources) {
+                var item = new ToolStripMenuItem(extension.Label) { ToolTipText = extension.Tip };
+                item.Click += (s2, e2) => ExtensionSource(extension);
+                menu.Items.Add(item);
+            }
+            menu.Closed += (s2, e2) => BeginInvoke(menu.Dispose);
+            menu.Show(more, new Point(0, more.Height));
+        };
         paste.Click += (s, e) => PasteSource();
         recipients.Click += (s, e) => EditRecipients();
         matchButton.Click += (s, e) => MatchFields();
@@ -236,9 +248,14 @@ public sealed class MergeDialog : Form {
         // The data source this template had last time (loaded once the dialog shows: Access can take a moment)
         Shown += (s, e) => {
             var remembered = Settings.Get("Merge Sources", this.templateKey, "");
-            if (remembered == "") return;
+            if (remembered == "") {
+                // (nothing of its own: an extension's data for it, ExtensionMergeSource.Fallback)
+                if (Settings.Get("Merge Field Lists", this.templateKey, "") == "" && Owner is MainForm window && window.FallbackMergeData() is var (table, name))
+                    SetData(new MergeTable { Name = name, Columns = table.Columns, Rows = table.Rows }, "", "");
+                return;
+            }
             var parts = remembered.Split('|', 2);
-            if (File.Exists(parts[0])) LoadSource(parts[0], parts.Length > 1 ? parts[1] : "", quiet: true);
+            if (MainForm.MergeSourceThere(parts[0])) LoadSource(parts[0], parts.Length > 1 ? parts[1] : "", quiet: true);
         };
         ok.Click += (s, e) => Finish();
     }
@@ -304,15 +321,22 @@ public sealed class MergeDialog : Form {
         if (LoadSource(dlg.FileName, table, quiet: false)) Remember();
     }
 
+    // An extension's source (host\Extensions.cs), from the More Sources menu.
+    void ExtensionSource(ExtensionMergeSource extension) {
+        if (Owner is not MainForm window) return;
+        var table = MainForm.ChooseSourceTable(this, Font, extension, window);
+        if (table != null && LoadSource(MainForm.MergeSourcePath(extension), table, quiet: false)) Remember();
+    }
+
     bool LoadSource(string path, string table, bool quiet) {
         try {
             UseWaitCursor = true;
-            var loaded = MergeData.Load(path, table);
+            var loaded = Owner is MainForm window ? window.LoadMergeSource(path, table) : MergeData.Load(path, table);
             SetData(loaded, path, table);
             return true;
         } catch (Exception ex) {
             MainForm.Log($"merge data {path} {table}: {ex}");
-            if (!quiet) MessageBox.Show(this, Lang.T("mergeData.failed", path, ex.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!quiet) MessageBox.Show(this, Lang.T("mergeData.failed", MainForm.SourceName(path, ""), ex.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         } finally { UseWaitCursor = false; }
     }
@@ -382,7 +406,7 @@ public sealed class MergeDialog : Form {
                     match[f.Name] = table.Columns.FirstOrDefault(c => MergeData.Key(c) == MergeData.Key(f.Name)) ?? "";
         }
         var name = table == null ? Lang.T("mergeData.none")
-            : (path != "" ? Path.GetFileName(path) : table.Name) + (tableName != "" ? " › " + tableName : "");
+            : path != "" ? MainForm.SourceName(path, tableName) : table.Name + (tableName != "" ? " › " + tableName : "");
         source.Text = table == null ? name : Lang.T("mergeData.loaded", name, table.Rows.Count, match.Values.Count(c => c != ""), fields.Count);
         recipients.Enabled = matchButton.Enabled = clear.Enabled = table != null;
         nav.Visible = outputRow.Visible = table != null && table.Rows.Count > 0;
@@ -546,7 +570,7 @@ public sealed class MergeDialog : Form {
         Settings.Set("Merge Match", templateKey, string.Join(";", match
             .Where(m => m.Value != (data.Columns.FirstOrDefault(c => MergeData.Key(c) == MergeData.Key(m.Key)) ?? ""))
             .Select(m => m.Key + "=" + m.Value)));
-        source.Text = Lang.T("mergeData.loaded", (dataPath != "" ? Path.GetFileName(dataPath) : data.Name) + (dataTable != "" ? " › " + dataTable : ""),
+        source.Text = Lang.T("mergeData.loaded", dataPath != "" ? MainForm.SourceName(dataPath, dataTable) : data.Name + (dataTable != "" ? " › " + dataTable : ""),
             data.Rows.Count, match.Values.Count(c => c != ""), fields.Count);
         ShowRow(row);
     }

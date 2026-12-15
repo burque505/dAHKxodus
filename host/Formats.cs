@@ -1,28 +1,31 @@
-// Save a Copy As (File tab, Doc.SaveCopy): the document in another format, made by Docxodus's own converters from the
-// .docx bytes the page gives (the window goes on editing the .docx). Formats by extension:
+// Save a Copy As (File tab, Doc.SaveCopy): the document in another format, made from the .docx bytes the page gives
+// (the window goes on editing the .docx). Formats by extension:
 //   .html  a web page in one file: Docxodus's HTML converter, pictures inside it (data URIs), footnotes at the end
 //   .md    Markdown: Docxodus's Markdown converter (headings, lists, tables, bold and italic; no pictures)
 //   .txt   plain text, UTF-8: the paragraphs' text, list numbers included, a table's cells separated by tabs
-// Tracked changes are accepted in every copy (the copy shows the document as it would read with them accepted);
-// comments are left out.
+//   .rtf   Rich Text Format: Reglet's RTF writer (styles, lists, tables, pictures, headers and footers, notes, fields)
+// In the .html, .md and .txt copies tracked changes are accepted (the copy shows the document as it would read with
+// them accepted) and comments are left out. The .rtf copy keeps both, as Word's Save As RTF does: RTF holds them.
 using System.Text;
 using System.Xml.Linq;
 using Docxodus;
 using DocumentFormat.OpenXml.Packaging;
 
 public static class Formats {
-    public static readonly string[] Extensions = [".html", ".md", ".txt"];
+    // (the order of the dialog's types, file.filterCopy; Settings [General] CopyFormat remembers one by its place)
+    public static readonly string[] Extensions = [".html", ".md", ".txt", ".rtf"];
 
     public static bool Supported(string path) =>
         Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()) || Path.GetExtension(path).ToLowerInvariant() == ".htm";
 
-    /// The copy's text for path's extension (.html/.htm, .md, .txt). Throws on an extension it can't write.
+    /// The copy's text for path's extension (.html/.htm, .md, .txt, .rtf). Throws on an extension it can't write.
     public static string Convert(byte[] docx, string path, string title) {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         return ext switch {
             ".html" or ".htm" => Html(docx, title),
             ".md" => Markdown(docx),
             ".txt" => PlainText(docx),
+            ".rtf" => Rtf(docx),
             _ => throw new NotSupportedException("No copy as " + ext),
         };
     }
@@ -95,6 +98,18 @@ public static class Formats {
                 if (i >= 2 && lines[i - 2] == "---" && lines[i - 1] == "") { lines.RemoveRange(i - 2, 2); }
             }
         return string.Join("\n", lines).TrimEnd() + "\n";
+    }
+
+    // ---- RTF
+
+    // Reglet reads the .docx into its own model and writes RTF 1.9 from it; every character is ASCII (the rest are
+    // \u escapes), so the text is the file. A document Reglet can't read (beyond its limits: a picture over 32 MB,
+    // 256 MB of pictures) throws, and Save a Copy says so.
+    static string Rtf(byte[] docx) {
+        var read = new Reglet.DocxDocumentReader().Read(new MemoryStream(docx, writable: false));
+        using var output = new MemoryStream();
+        new Reglet.RtfDocumentWriter().WriteAsync(read.Document, output).GetAwaiter().GetResult();
+        return Encoding.ASCII.GetString(output.ToArray());
     }
 
     // ---- Plain text

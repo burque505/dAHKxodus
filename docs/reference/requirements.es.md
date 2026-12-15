@@ -23,4 +23,4 @@ Vea [Para desarrolladores](../developers.md).
 - **Microsoft Office**: dAHKxodus toma su nombre e iniciales de la información de usuario de Office cuando está instalado. Una base de datos de Access como origen de datos de la combinación de correspondencia necesita el Access Database Engine, que viene con Office.
 - **AutoHotkey v2** instalado, para escribir y editar sus propias macros en el editor que prefiera.
 
-Para abrir documentos de Word 97-2003 (.doc) y archivos RTF no hace falta ni Word ni LibreOffice.
+Para abrir documentos de Word 97-2003 (.doc), archivos RTF y textos de OpenDocument (.odt) no hace falta ni Word ni LibreOffice.

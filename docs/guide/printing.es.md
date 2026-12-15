@@ -29,8 +29,9 @@ La macro **PDF on save** (pestaña Macros) hace un PDF junto al documento cada v
 
 - una **página web** (.html, con las imágenes);
 - **Markdown** (.md);
-- **texto sin formato** (.txt, UTF-8).
+- **texto sin formato** (.txt, UTF-8);
+- **formato de texto enriquecido** (.rtf), para programas que abren RTF pero no .docx: estilos, listas con su numeración, tablas, imágenes, encabezados y pies de página, notas al pie, campos, comentarios y cambios controlados.
 
-La ventana sigue con el .docx, que queda como estaba: una copia nunca ocupa su lugar. En la copia se aceptan los cambios controlados y se omiten los comentarios; Markdown aún no lleva imágenes.
+La ventana sigue con el .docx, que queda como estaba: una copia nunca ocupa su lugar. En una copia como página web, Markdown o texto sin formato se aceptan los cambios controlados y se omiten los comentarios; Markdown aún no lleva imágenes. Una copia RTF conserva los comentarios y los cambios controlados, como Guardar como RTF de Word.
 
 Scripts: `Doc.SaveCopy(ruta)`, el formato según la extensión.

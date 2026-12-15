@@ -4,8 +4,8 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 
 ## Archivos
 
-- OpenDocument (.odt) aún no se abre, y nada se guarda en .doc ni RTF (se abren, y se guardan como .docx).
-- Guardar una copia como: Markdown aún no lleva imágenes; en todas las copias se aceptan los cambios controlados y se omiten los comentarios.
+- Nada se guarda en .doc, RTF ni OpenDocument (.odt): se abren, y se guardan como .docx.
+- Guardar una copia como: Markdown aún no lleva imágenes; en una copia como página web, Markdown o texto sin formato se aceptan los cambios controlados y se omiten los comentarios. Una copia RTF los conserva, pero un cambio de formato controlado sale como el formato nuevo, sin marcar.
 - Los fragmentos, como al pegar, traen texto, párrafos, listas, tablas, vínculos e imágenes, no campos, notas al pie, comentarios ni cambios controlados.
 
 ## Documentos largos

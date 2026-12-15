@@ -8,10 +8,10 @@ El menú **Archivo** (la pestaña Archivo, o Alt+F) tiene Nuevo, Abrir, Guardar,
 |---|---|
 | **Nuevo** | Ctrl+N: un documento nuevo en blanco, o uno de la plantilla elegida en Configuración (vea [Plantillas](templates.md)) |
 | **Nuevo a partir de plantilla…** | un documento nuevo a partir de una de sus plantillas |
-| **Abrir…** | Ctrl+O: un documento de Word (.docx), una plantilla (.dotx, .dotm), un documento de Word 97-2003 (.doc) o un archivo RTF |
+| **Abrir…** | Ctrl+O: un documento de Word (.docx), una plantilla (.dotx, .dotm), un documento de Word 97-2003 (.doc), un archivo RTF o un texto de OpenDocument (.odt) |
 | **Guardar** | Ctrl+S; un documento que aún no tiene archivo pregunta dónde |
 | **Guardar como…** | F12 o Ctrl+Mayús+S: un .docx, o una plantilla de Word (.dotx) |
-| **Guardar una copia como…** | una página web, Markdown o texto sin formato (vea [Impresión, PDF y otros formatos](printing.md)) |
+| **Guardar una copia como…** | una página web, Markdown, texto sin formato o RTF (vea [Impresión, PDF y otros formatos](printing.md)) |
 | **Imprimir…**, **Exportar a PDF…** | vea [Impresión, PDF y otros formatos](printing.md) |
 | **Configuración** | Ctrl+, (también un botón junto a Guardar); vea [Configuración y carpetas](../reference/settings.md) |
 | **Cerrar documento** | Ctrl+W: el documento se cierra, la ventana queda con uno nuevo en blanco |

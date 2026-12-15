@@ -2,6 +2,8 @@
 lib/docxodus/
 # built by build-docsharp.ps1 from the fork commit in docsharp.lock
 lib/docsharp/
+# built by build-reglet.ps1 from the fork commit in reglet.lock
+lib/reglet/
 web/vendor/
 web/node_modules/
 # runtime

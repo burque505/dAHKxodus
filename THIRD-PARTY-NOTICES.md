@@ -23,6 +23,15 @@ Not included in this repository: `build-docsharp.ps1` builds them from the DocSh
 | [DocSharp](https://github.com/manfromarce/DocSharp) (DocSharp.Binary.Doc, DocSharp.Binary.Common), from the fork [burque505/DocSharp](https://github.com/burque505/DocSharp) | Opening Word 97-2003 documents (.doc), in `lib\docsharp` | MIT | [DocSharp-MIT.txt](licenses/DocSharp-MIT.txt) |
 | [b2xtranslator](https://github.com/EvolutionJobs/b2xtranslator), which DocSharp.Binary continues | The .doc reader DocSharp builds on | BSD 3-Clause | [b2xtranslator-BSD-3-Clause.txt](licenses/b2xtranslator-BSD-3-Clause.txt) |
 
+## Built from source by `build-reglet.ps1`
+
+Not included in this repository: `build-reglet.ps1` builds them from the Reglet fork commit named in [`reglet.lock`](reglet.lock).
+
+| Component | Used for | License | Text |
+|---|---|---|---|
+| [Reglet](https://github.com/m-rehder/Reglet) (Reglet.Core, Reglet.Fonts, Reglet.Docx, Reglet.Odt, Reglet.Rtf, Reglet.Doc), from the fork [burque505/Reglet](https://github.com/burque505/Reglet) | Opening OpenDocument text (.odt), and .doc or RTF files the converters above can't read, in `lib\reglet` | MIT | [Reglet-MIT.txt](licenses/Reglet-MIT.txt) |
+| [Unicode Character Database](https://www.unicode.org/ucd/), from which Reglet.Core's bidirectional text tables are generated | Right-to-left text in Reglet | Unicode License v3 | [Unicode-License-v3.txt](licenses/Unicode-License-v3.txt) |
+
 ## Included in this repository
 
 | Component | Where | License | Text |
