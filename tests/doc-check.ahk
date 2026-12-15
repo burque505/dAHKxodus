@@ -162,6 +162,10 @@ try {
             && (ext != ".rtf" || SubStr(FileRead(copy, "UTF-8"), 1, 6) = "{\rtf1")    ; (RTF: Reglet's writer, not a text copy)
             && Doc.Path = Doc_FullPath(path), copy)
     }
+    ; (OpenDocument: a package, its text in content.xml)
+    odt := A_ScriptDir "\..\logs\measure-doc.odt"
+    try FileDelete(odt)
+    Check("saveCopy .odt", Doc.SaveCopy(odt) = true && FileExist(odt) && FileRead(odt, "m2 CP0") = "PK" && Doc.Path = Doc_FullPath(path), odt)
 
     ; a second window: Doc.NewWindow opens it and answers with it; Doc.SetView and Doc.View there; then it closes
     first := Doc.Window || EnvGet("DAHKXODUS_HWND") + 0

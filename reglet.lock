@@ -3,4 +3,4 @@
 # a newer fork commit: check it out in the fork's clone, build with -UpdateLock, test, commit this file.
 repo=https://github.com/burque505/Reglet
 branch=fix/import-fidelity
-commit=4c287da421b4559d888434d7087be5cb1270aa8c
+commit=fe6c4a601bd7711411f4c83d2db0f7c84c385853

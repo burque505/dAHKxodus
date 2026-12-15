@@ -15,7 +15,7 @@
   "file.saveFailed": "dAHKxodus no pudo guardar {0}:\n\n{1}",
   "file.askSave": "¿Desea guardar los cambios en {0}?",
   "file.filterPdf": "PDF (*.pdf)|*.pdf",
-  "file.filterCopy": "Página web (*.html)|*.html|Markdown (*.md)|*.md|Texto sin formato (*.txt)|*.txt|Formato de texto enriquecido (*.rtf)|*.rtf",
+  "file.filterCopy": "Página web (*.html)|*.html|Markdown (*.md)|*.md|Texto sin formato (*.txt)|*.txt|Formato de texto enriquecido (*.rtf)|*.rtf|Texto OpenDocument (*.odt)|*.odt",
   "file.copySaved": "Copia guardada: {0}",
   "file.copyFailed": "dAHKxodus no pudo escribir la copia {0}:\n\n{1}",
   "file.copyNoDocument": "el editor no entregó el documento",

@@ -30,8 +30,9 @@ The **PDF on save** macro (Macros tab) makes a PDF beside the document every tim
 - a **web page** (.html, pictures included);
 - **Markdown** (.md);
 - **plain text** (.txt, UTF-8);
-- **Rich Text Format** (.rtf), for programs that open RTF but not .docx: styles, lists with their numbering, tables, pictures, headers and footers, footnotes, fields, comments and tracked changes.
+- **Rich Text Format** (.rtf), for programs that open RTF but not .docx: styles, lists with their numbering, tables, pictures, headers and footers, footnotes, fields, comments and tracked changes;
+- **OpenDocument text** (.odt), for LibreOffice and other programs that use OpenDocument, made from the same reading of the document as the RTF copy.
 
-The window goes on with the .docx, which stays as it was: a copy never takes its place. In a web page, Markdown or plain text copy, tracked changes are accepted and comments left out; Markdown has no pictures yet. An RTF copy keeps comments and tracked changes, as Word's Save As RTF does.
+The window goes on with the .docx, which stays as it was: a copy never takes its place. In a web page, Markdown or plain text copy, tracked changes are accepted and comments left out; Markdown has no pictures yet. An RTF or OpenDocument copy keeps comments and tracked changes, as Word's Save As RTF does.
 
 Scripts: `Doc.SaveCopy(path)`, the format by the extension.
