@@ -456,6 +456,36 @@ async function extensionChecks() {
   own?.click();
   out.push(`extensions tab button runs it ${(await wait) ? "ok" : "FAILED"}`);
   ribbon.selectTab("home");    // (the palette opened Mailings for the button)
+  out.push(await mergeSourceChecks());
+  return out.join(", ");
+}
+
+// An extension's mail merge data source (the measure run's own: measureSource): under Mailings > Select Recipients;
+// chosen, its columns go to the Merge Fields pane, under its label; cleared, none; the fallback it gives a document with
+// no data of its own shows while on (the host turns it on and off: "measureFallback").
+async function mergeSourceChecks() {
+  const out = [];
+  const item = ribbon.control("mailrecipmenu")?.querySelector('[data-recip="ext:measureSource"]');
+  out.push(`merge source in Select Recipients ${item?.textContent.includes("Measure source") ? "ok" : "FAILED"}`);
+  if (ribbon.mergeSource) return out.concat(`merge source checks skipped (the document has data: ${ribbon.mergeSource})`).join(", ");
+  const source = (want) => new Promise((resolve) => {
+    const start = Date.now();
+    const tick = () => (ribbon.mergeSource === want || Date.now() - start > 10000 ? resolve(ribbon.mergeSource) : setTimeout(tick, 50));
+    tick();
+  });
+  const columns = () => (ribbon.mergeColumns ?? []).join(",");
+  item?.click();
+  let got = await source("Measure source");
+  out.push(`merge source chosen ${got === "Measure source" && columns() === "Name,City" ? "ok" : `FAILED (${got}: ${columns()})`}`);
+  post({ type: "mailings", command: "clearrecipients" });
+  got = await source("");
+  out.push(`merge source cleared ${got === "" ? "ok" : `FAILED (${got})`}`);
+  post({ type: "measureFallback", on: true });
+  got = await source("Measure fallback");
+  out.push(`merge fallback ${got === "Measure fallback" && columns() === "Matter" ? "ok" : `FAILED (${got}: ${columns()})`}`);
+  post({ type: "measureFallback", on: false });
+  got = await source("");
+  out.push(`merge fallback off ${got === "" ? "ok" : `FAILED (${got})`}`);
   return out.join(", ");
 }
 
@@ -3004,6 +3034,29 @@ host?.addEventListener("message", async (e) => {
     } else if (m.type === "mergeColumns") {
       // The data source's columns (Select Recipients, or the one this document's merge remembers): Insert Merge Field's.
       ribbon.setMergeColumns?.(m.columns ?? [], m.source ?? "", m.rows ?? []);
+    } else if (m.type === "mergeSources") {
+      // Extensions' mail merge data sources (host\Extensions.cs): under Mailings > Select Recipients, after the
+      // files; the menu hands "ext:<name>" to the host as its own commands.
+      const menu = ribbon.control("mailrecipmenu");
+      if (menu) {
+        menu.querySelectorAll("[data-ext-source]").forEach((b) => b.remove());
+        let at = menu.querySelector('[data-recip="fieldlist"]');
+        for (const s of m.sources ?? []) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("role", "menuitem");
+          b.dataset.recip = "ext:" + s.name;
+          b.dataset.extSource = "";
+          b.title = s.tip ?? "";
+          const label = document.createElement("span");
+          label.textContent = s.label;
+          const keys = document.createElement("kbd");
+          keys.setAttribute("aria-hidden", "true");
+          b.append(label, keys);
+          if (at) at.after(b); else menu.prepend(b);
+          at = b;
+        }
+      }
     } else if (m.type === "ui") {
       Object.assign(ui, m);
       relabel();

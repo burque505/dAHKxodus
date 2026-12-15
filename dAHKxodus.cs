@@ -289,6 +289,13 @@ class MainForm : Form {
                 return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
             },
         });
+        // (a merge data source of an extension's: Select Recipients lists it; its fallback only while the page asks,
+        // "measureFallback", so other documents' merge checks see no data)
+        if (measureOut != "") AddMergeSource(new("measureSource", "Measure source", w => [""],
+            (w, table) => new MergeTable { Name = "measure", Columns = ["Name", "City"], Rows = [["Ada", "Paris"], ["Bo", "Lima"]] }) {
+            Tip = "A measure run's merge data source.",
+            Fallback = w => measureFallback ? new MergeTable { Name = "Measure fallback", Columns = ["Matter"], Rows = [["M-1"]] } : null,
+        });
         var cw = web.CoreWebView2;
         // The browser's own keys (Ctrl+S saves the page, Ctrl+P prints it, F5 reloads it, Ctrl+N opens a browser window,
         // ...) are off: the page gets those keys and acts as a word processor does. Editing keys are not affected.
@@ -837,12 +844,32 @@ class MainForm : Form {
             MergeTable loaded;
             try { loaded = MergeData.Load(path, table); }
             catch (Exception ex) { MessageBox.Show(this, Lang.T("mergeData.failed", path, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
-            Settings.Set("Merge Sources", MergeKey, path + (table != "" ? "|" + table : ""));
-            Settings.Set("Merge Skipped", MergeKey, "");
-            Settings.Set("Merge Field Lists", MergeKey, "");
-            Log($"merge: recipients {path} {table}, {loaded.Columns.Count} column(s), {loaded.Rows.Count} row(s)");
-            Send(new { type = "mergeColumns", columns = loaded.Columns, source = SourceName(path, table), rows = PreviewRows(loaded) });
+            UseRecipients(path, table, loaded);
         } finally { asking = false; }
+    }
+
+    // Mailings > Select Recipients > an extension's source (host\Extensions.cs ExtensionMergeSource): as a file's.
+    void SelectRecipientsFrom(string name) {
+        var source = ExtensionMergeSources.FirstOrDefault(s => s.Name == name);
+        if (asking || source == null) return;
+        asking = true;
+        try {
+            var table = ChooseSourceTable(this, Font, source, this);
+            if (table == null) return;
+            MergeTable loaded;
+            try { loaded = source.Load(this, table); }
+            catch (Exception ex) { MessageBox.Show(this, Lang.T("mergeData.failed", source.Label, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            UseRecipients(MergeSourcePath(source), table, loaded);
+        } finally { asking = false; }
+    }
+
+    // The data source chosen: remembered for this document, its columns to the Merge Fields pane.
+    void UseRecipients(string path, string table, MergeTable loaded) {
+        Settings.Set("Merge Sources", MergeKey, path + (table != "" ? "|" + table : ""));
+        Settings.Set("Merge Skipped", MergeKey, "");
+        Settings.Set("Merge Field Lists", MergeKey, "");
+        Log($"merge: recipients {path} {table}, {loaded.Columns.Count} column(s), {loaded.Rows.Count} row(s)");
+        Send(new { type = "mergeColumns", columns = loaded.Columns, source = SourceName(path, table), rows = PreviewRows(loaded) });
     }
 
     // The first rows of a data source, for Address Block's and Greeting Line's preview.
@@ -852,7 +879,7 @@ class MainForm : Form {
         return table.Rows.Where((_, i) => !skipped.Contains(i)).Take(5000).ToList();
     }
 
-    static string SourceName(string path, string table) => Path.GetFileName(path) + (table != "" ? " › " + table : "");
+    internal static string SourceName(string path, string table) => (MergeSourceOf(path)?.Label ?? Path.GetFileName(path)) + (table != "" ? " › " + table : "");
 
     // Mailings > Select Recipients > Use a Field List...: a list of field names (one a line, or a CSV of names) for the
     // Merge Fields pane, as MergeFielder reads one; no recipients. It replaces a data source.
@@ -879,12 +906,12 @@ class MainForm : Form {
     void EditRecipientList() {
         if (asking) return;
         var parts = Settings.Get("Merge Sources", MergeKey, "").Split('|', 2);
-        if (parts[0] == "" || !File.Exists(parts[0])) return;
+        if (!MergeSourceThere(parts[0])) return;
         asking = true;
         try {
             MergeTable data;
-            try { data = MergeData.Load(parts[0], parts.Length > 1 ? parts[1] : ""); }
-            catch (Exception ex) { MessageBox.Show(this, Lang.T("mergeData.failed", parts[0], ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            try { data = LoadMergeSource(parts[0], parts.Length > 1 ? parts[1] : ""); }
+            catch (Exception ex) { MessageBox.Show(this, Lang.T("mergeData.failed", SourceName(parts[0], ""), ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             var skipped = MergeDialog.LoadSkipped(MergeKey, data.Rows.Count);
             if (!MergeDialog.EditRows(this, Font, data, skipped, 0, out _)) return;
             MergeDialog.SaveSkipped(MergeKey, skipped, data.Rows.Count);
@@ -898,11 +925,11 @@ class MainForm : Form {
     void ClearRecipients() {
         foreach (var section in new[] { "Merge Sources", "Merge Skipped", "Merge Field Lists" }) Settings.Set(section, MergeKey, "");
         Log("merge: recipients cleared");
-        Send(new { type = "mergeColumns", columns = Array.Empty<string>(), source = "" });
+        SendMergeColumns();
     }
 
-    // The columns of this document's remembered data source (or the names of its field list), for the Merge Fields
-    // pane; none: an empty list.
+    // The columns of this document's remembered data source (or the names of its field list, or an extension's data for a
+    // document with neither: ExtensionMergeSource.Fallback), for the Merge Fields pane; none: an empty list.
     async void SendMergeColumns() {
         var remembered = Settings.Get("Merge Sources", MergeKey, "");
         var parts = remembered.Split('|', 2);
@@ -911,15 +938,19 @@ class MainForm : Form {
         List<string[]> rows = new();
         var source = "";
         try {
-            if (remembered != "" && File.Exists(parts[0])) {
+            if (remembered != "" && MergeSourceThere(parts[0])) {
                 var table = parts.Length > 1 ? parts[1] : "";
-                var loaded = await Task.Run(() => MergeData.Load(parts[0], table));
+                var loaded = IsExtensionSource(parts[0]) ? LoadMergeSource(parts[0], table) : await Task.Run(() => MergeData.Load(parts[0], table));
                 columns = loaded.Columns;
                 rows = PreviewRows(loaded);
                 source = SourceName(parts[0], table);
             } else if (list != "" && File.Exists(list)) {
                 columns = await Task.Run(() => MergeData.FieldList(list));
                 source = Lang.T("mergeData.fieldListName", Path.GetFileName(list));
+            } else if (remembered == "" && list == "" && FallbackMergeData() is var (fallback, name)) {
+                columns = fallback.Columns;
+                rows = fallback.Rows.Take(5000).ToList();
+                source = name;
             }
         } catch (Exception ex) { Log($"merge data {remembered}{list}: {ex.Message}"); }
         if (!web.IsDisposed) Send(new { type = "mergeColumns", columns, source, rows });
@@ -957,6 +988,65 @@ class MainForm : Form {
     // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
     void SendExtensionCommands() => Send(new { type = "extensionCommands", commands = ExtensionCommands.Select(c => new {
         name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group }).ToArray() });
+
+    // ---- Extensions' mail merge data sources (host\Extensions.cs ExtensionMergeSource)
+
+    static bool measureFallback;    // (the measure run's source: its fallback on)
+    // The sources extensions added (AddMergeSource), in the order added.
+    static readonly List<ExtensionMergeSource> ExtensionMergeSources = new();
+    internal static IReadOnlyList<ExtensionMergeSource> MergeSources => ExtensionMergeSources;
+    // How [Merge Sources] names an extension's source: no file path starts so (a colon only after a drive letter).
+    const string ExtensionSourcePrefix = "extension:";
+
+    /// Adds a mail merge data source (host\Extensions.cs), or replaces the one with its name; the windows already open
+    /// offer it at once. Call it from DaxExtensions.Started, as AddCommand.
+    public static void AddMergeSource(ExtensionMergeSource source) {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(source.Name, "^[a-z][A-Za-z0-9]*$"))
+            throw new ArgumentException($"a merge source's name is a word in lowerCamel (mySource), not \"{source.Name}\"");
+        var i = ExtensionMergeSources.FindIndex(s => s.Name == source.Name);
+        if (i >= 0) ExtensionMergeSources[i] = source; else ExtensionMergeSources.Add(source);
+        Everywhere(w => { w.SendMergeSources(); w.SendMergeColumns(); });
+    }
+
+    /// An extension's sources answer otherwise now (their tables, rows or fallback): the Merge Fields pane of every
+    /// window reads its data again.
+    public static void MergeSourcesChanged() => Everywhere(w => w.SendMergeColumns());
+
+    // The page lists them under Mailings > Select Recipients.
+    void SendMergeSources() => Send(new { type = "mergeSources", sources = ExtensionMergeSources.Select(s => new { name = s.Name, label = s.Label, tip = s.Tip }).ToArray() });
+
+    internal static string MergeSourcePath(ExtensionMergeSource source) => ExtensionSourcePrefix + source.Name;
+    static bool IsExtensionSource(string path) => path.StartsWith(ExtensionSourcePrefix, StringComparison.Ordinal);
+    /// The extension's source a remembered path names; null: a file, or an extension no longer there.
+    internal static ExtensionMergeSource? MergeSourceOf(string path) =>
+        IsExtensionSource(path) ? ExtensionMergeSources.FirstOrDefault(s => s.Name == path[ExtensionSourcePrefix.Length..]) : null;
+    /// Whether a remembered source can be read: its file is there, or its extension.
+    internal static bool MergeSourceThere(string path) => IsExtensionSource(path) ? MergeSourceOf(path) != null : path != "" && File.Exists(path);
+    /// A remembered source's rows: its file's, or its extension's (on this thread: the UI's).
+    internal MergeTable LoadMergeSource(string path, string table) => IsExtensionSource(path)
+        ? (MergeSourceOf(path) ?? throw new InvalidOperationException($"no extension offers {path}")).Load(this, table)
+        : MergeData.Load(path, table);
+
+    /// A source's table to use: its only one, else the one chosen (null: none, or cancelled; told why).
+    internal static string? ChooseSourceTable(IWin32Window owner, System.Drawing.Font font, ExtensionMergeSource source, MainForm window) {
+        List<string> tables;
+        try { tables = source.Tables(window); }
+        catch (Exception ex) { MessageBox.Show(owner, Lang.T("mergeData.failed", source.Label, ex.Message), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error); return null; }
+        if (tables.Count == 0) { MessageBox.Show(owner, Lang.T("mergeData.noTables", source.Label), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Information); return null; }
+        return tables.Count == 1 ? tables[0] : MergeDialog.ChooseTable(owner, font, tables);
+    }
+
+    /// The data a document with no source or field list of its own takes (the first extension's fallback that has one)
+    /// and its name; null: none.
+    internal (MergeTable table, string name)? FallbackMergeData() {
+        foreach (var source in ExtensionMergeSources) {
+            if (source.Fallback == null) continue;
+            try {
+                if (source.Fallback(this) is { } table) return (table, table.Name != "" ? table.Name : source.Label);
+            } catch (Exception ex) { Log($"merge source {source.Name}: {ex.Message}"); }
+        }
+        return null;
+    }
 
     static ExtensionCommand? FindExtensionCommand(string name) =>
         ExtensionCommands.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -1469,6 +1559,7 @@ class MainForm : Form {
                     SendHeadlineLists();
                     SendFindOptions();
                     SendExtensionCommands();
+                    SendMergeSources();
                     pageReady = true;
                     StartAutosave();
                     // A copy left behind by a dAHKxodus that didn't close normally, offered before anything opens.
@@ -1495,6 +1586,11 @@ class MainForm : Form {
                     if (importNotice) { importNotice = false; Send(new { type = "notice", text = Lang.T("import.converted", Path.GetFileName(importedFrom)) }); }
                     SendUser();
                     break;
+                case "measureFallback":    // (a measure run: its merge source's fallback on or off)
+                    if (measureOut == "") break;
+                    measureFallback = Str("on") == "True";
+                    MergeSourcesChanged();
+                    break;
                 case "extensionCommand":    // an extension's command chosen (host\Extensions.cs), outside the page's message
                     var extensionName = Str("name");
                     BeginInvoke(async () => await RunExtensionCommandAsync(extensionName));
@@ -1508,6 +1604,7 @@ class MainForm : Form {
                         case "fieldlist": BeginInvoke(SelectFieldList); break;
                         case "editrecipients": BeginInvoke(EditRecipientList); break;
                         case "clearrecipients": ClearRecipients(); break;
+                        case var recip when recip.StartsWith("ext:"): { var sourceName = recip[4..]; BeginInvoke(() => SelectRecipientsFrom(sourceName)); break; }
                         default: BeginInvoke(MailMerge); break;
                     }
                     break;
