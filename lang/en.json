@@ -15,7 +15,7 @@
   "file.saveFailed": "dAHKxodus could not save {0}:\n\n{1}",
   "file.askSave": "Do you want to save the changes to {0}?",
   "file.filterPdf": "PDF (*.pdf)|*.pdf",
-  "file.filterCopy": "Web page (*.html)|*.html|Markdown (*.md)|*.md|Plain text (*.txt)|*.txt|Rich Text Format (*.rtf)|*.rtf",
+  "file.filterCopy": "Web page (*.html)|*.html|Markdown (*.md)|*.md|Plain text (*.txt)|*.txt|Rich Text Format (*.rtf)|*.rtf|OpenDocument text (*.odt)|*.odt",
   "file.copySaved": "Copy saved: {0}",
   "file.copyFailed": "dAHKxodus could not write the copy {0}:\n\n{1}",
   "file.copyNoDocument": "the editor did not give the document",

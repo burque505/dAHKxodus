@@ -2015,9 +2015,9 @@ class MainForm : Form {
             var bytes = await SnapshotAsync() ?? throw new InvalidOperationException(Lang.T("file.copyNoDocument"));
             var title = Path.GetFileNameWithoutExtension(DocName);
             var target = path;
-            var text = await Task.Run(() => Formats.Convert(bytes, target, title));
-            await Task.Run(() => Formats.Write(target, text));
-            Log($"copy: {Path.GetFileName(path)} written ({text.Length:N0} chars, {clock.ElapsedMilliseconds} ms)");
+            var copy = await Task.Run(() => Formats.Convert(bytes, target, title));
+            await Task.Run(() => Formats.Write(target, copy));
+            Log($"copy: {Path.GetFileName(path)} written ({copy.Length:N0} bytes, {clock.ElapsedMilliseconds} ms)");
             if (!quiet) SendStatus(Lang.T("file.copySaved", path));
             return true;
         } catch (Exception ex) {
@@ -2265,7 +2265,7 @@ class MainForm : Form {
         ("open", "file", "Open a .docx (asks to save the one open first, if it has changes). A template (.dotx, .dotm) opens to be edited.", ["path"], "true, or false when it could not be opened or the user cancelled"),
         ("save", "file", "Save the document: to its file (asking where if it has none), or to path.", ["path?"], "true once written, false when not"),
         ("exportPdf", "file", "Write the document's pages as a PDF. markup \"balloons\" prints it showing markup as Word does (tracked changes marked, comments in balloons beside each page, a comment cut short there printed in full after the last page); \"endnotes\" lists the comments after the text instead. Without it, the pages as the page view shows them.", ["path", "markup?"], "true once written"),
-        ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown), .txt (plain text) or .rtf (Rich Text Format). The document stays as it is.", ["path"], "true once written"),
+        ("saveCopy", "file", "Write a copy in another format, by path's extension: .html (a web page), .md (Markdown), .txt (plain text), .rtf (Rich Text Format) or .odt (OpenDocument text). The document stays as it is.", ["path"], "true once written"),
         ("print", "file", "Show the print dialog.", [], null),
         ("closeDocument", "file", "Close the document (asks to save a changed one) and keep the window, with a new blank document.", [], "true when it closed; false when the user chose Cancel"),
         ("close", "file", "Close this window (asks to save a changed document); dAHKxodus ends with its last window.", [], null),
@@ -2436,7 +2436,7 @@ class MainForm : Form {
             case "saveCopy":
                 NotAsking();
                 var copyPath = Path.GetFullPath(Arg("path"));
-                if (!Formats.Supported(copyPath)) throw new ScriptError("bad_arguments", "saveCopy: a copy is .html, .md, .txt or .rtf, not " + Path.GetExtension(copyPath));
+                if (!Formats.Supported(copyPath)) throw new ScriptError("bad_arguments", "saveCopy: a copy is .html, .md, .txt, .rtf or .odt, not " + Path.GetExtension(copyPath));
                 return Ok(await SaveCopyAsync(copyPath, quiet: true));
             case "print":
                 NotAsking();

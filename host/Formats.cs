@@ -4,8 +4,9 @@
 //   .md    Markdown: Docxodus's Markdown converter (headings, lists, tables, bold and italic; no pictures)
 //   .txt   plain text, UTF-8: the paragraphs' text, list numbers included, a table's cells separated by tabs
 //   .rtf   Rich Text Format: Reglet's RTF writer (styles, lists, tables, pictures, headers and footers, notes, fields)
+//   .odt   OpenDocument text (LibreOffice, Google Docs): Reglet's ODT writer, from the same model as the .rtf
 // In the .html, .md and .txt copies tracked changes are accepted (the copy shows the document as it would read with
-// them accepted) and comments are left out. The .rtf copy keeps both, as Word's Save As RTF does: RTF holds them.
+// them accepted) and comments are left out. The .rtf and .odt copies keep both, as Word's Save As RTF does: RTF holds them.
 using System.Text;
 using System.Xml.Linq;
 using Docxodus;
@@ -13,28 +14,32 @@ using DocumentFormat.OpenXml.Packaging;
 
 public static class Formats {
     // (the order of the dialog's types, file.filterCopy; Settings [General] CopyFormat remembers one by its place)
-    public static readonly string[] Extensions = [".html", ".md", ".txt", ".rtf"];
+    public static readonly string[] Extensions = [".html", ".md", ".txt", ".rtf", ".odt"];
 
     public static bool Supported(string path) =>
         Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()) || Path.GetExtension(path).ToLowerInvariant() == ".htm";
 
-    /// The copy's text for path's extension (.html/.htm, .md, .txt, .rtf). Throws on an extension it can't write.
-    public static string Convert(byte[] docx, string path, string title) {
+    /// The copy's bytes for path's extension (.html/.htm, .md, .txt, .rtf: text in UTF-8; .odt: a package). Throws on an
+    /// extension it can't write.
+    public static byte[] Convert(byte[] docx, string path, string title) {
         var ext = Path.GetExtension(path).ToLowerInvariant();
         return ext switch {
-            ".html" or ".htm" => Html(docx, title),
-            ".md" => Markdown(docx),
-            ".txt" => PlainText(docx),
-            ".rtf" => Rtf(docx),
-            _ => throw new NotSupportedException("No copy as " + ext),
+            ".odt" => Odt(docx),
+            _ => new UTF8Encoding(false).GetBytes(ext switch {
+                ".html" or ".htm" => Html(docx, title),
+                ".md" => Markdown(docx),
+                ".txt" => PlainText(docx),
+                ".rtf" => Rtf(docx),
+                _ => throw new NotSupportedException("No copy as " + ext),
+            }),
         };
     }
 
-    /// Writes the copy (UTF-8; a .txt with Windows line ends) beside the old file and then in its place, as Save does.
-    public static void Write(string path, string text) {
+    /// Writes the copy beside the old file and then in its place, as Save does.
+    public static void Write(string path, byte[] bytes) {
         var full = Path.GetFullPath(path);
         var tmp = Path.Combine(Path.GetDirectoryName(full)!, $"~dax{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(tmp, text, new UTF8Encoding(false));
+        File.WriteAllBytes(tmp, bytes);
         try {
             if (File.Exists(full)) File.Replace(tmp, full, null);
             else File.Move(tmp, full);
@@ -110,6 +115,16 @@ public static class Formats {
         using var output = new MemoryStream();
         new Reglet.RtfDocumentWriter().WriteAsync(read.Document, output).GetAwaiter().GetResult();
         return Encoding.ASCII.GetString(output.ToArray());
+    }
+
+    // ---- OpenDocument text
+
+    // Reglet's model of the .docx (as for the .rtf) written as an .odt package.
+    static byte[] Odt(byte[] docx) {
+        var read = new Reglet.DocxDocumentReader().Read(new MemoryStream(docx, writable: false));
+        using var output = new MemoryStream();
+        new Reglet.OdtDocumentWriter().WriteAsync(read.Document, output).GetAwaiter().GetResult();
+        return output.ToArray();
     }
 
     // ---- Plain text
