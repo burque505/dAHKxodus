@@ -78,7 +78,8 @@
 // Messages to the host:   ready, opened, openFailed, saved (the document's bytes: Save, or the host's "save" with its
 //                         id), dirty (the document changed or was saved), newRequest, openRequest, openRecent (a
 //                         path), recentHover (a path: open it early), saveAsRequest, settingsRequest, view (the view changed), drop (files dropped on the
-//                         page, as additional objects), ahk (a call to an AutoHotkey function), log
+//                         page, as additional objects), ahk (a call to an AutoHotkey function), log, pointerDown (a
+//                         click in the page: the host gives the document the keyboard if a window of its own has it)
 // Messages from the host: open (a document's bytes), blank (a new document), save (send the bytes back, with the
 //                         id), savedOk (the file is written), recent (the recent documents), ui (labels in the user's
 //                         language), user (a new name and initials), ahkResult, measure
@@ -94,6 +95,9 @@ const tImported = performance.now();
 
 const host = window.chrome?.webview;
 const post = (m) => host?.postMessage(m);
+// A click in the page while another of the program's windows (an extension's tool window) has the keyboard: the click
+// puts the caret here, but without this the keys went on going to that window (Ctrl+Z, typing).
+addEventListener("pointerdown", () => post({ type: "pointerDown" }), true);
 // The Recent list's entries as the host last sent them, and the one named to it to open early (hintRecent).
 let recentEntries = [];
 const recentHint = { timer: 0, path: "", sent: "" };

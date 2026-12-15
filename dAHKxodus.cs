@@ -1616,6 +1616,11 @@ class MainForm : Form {
                     if (measureOut != "") Log($"measure: page says {(dirty ? "changed" : "unchanged")}, title \"{Text}\"");
                     ReportModified();
                     break;
+                case "pointerDown":
+                    // (a click in the document while a window of the program's own, e.g. an extension's tool window, is the
+                    // active one: the keyboard comes here with the caret; WebView2 doesn't bring its form forward itself)
+                    if (Form.ActiveForm is { } active && active != this && !asking) FocusDocument();
+                    break;
                 case "newRequest":
                     NewDocument();
                     break;
