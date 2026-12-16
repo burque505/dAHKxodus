@@ -1443,7 +1443,8 @@ async function paletteChecks() {
   out.push(`macro ${macroItem ? `"${macroItem.name}" ok` : "Insert date MISSING FAILED"}`);
   const marginItem = all.find((i) => i.key.startsWith("s:margins:"));
   out.push(`list choice ${marginItem ? `"${marginItem.name}" @ ${marginItem.where} ok` : "margins MISSING FAILED"}`);
-  const trackItem = all.find((i) => i.key === "c:trackchanges");
+  // (searched for when the first 300 shown leave it out: an extension's commands come before it)
+  const trackItem = all.find((i) => i.key === "c:trackchanges") ?? (await type("track")).find((i) => i.key === "c:trackchanges");
   out.push(`switch ${trackItem ? `"${trackItem.name}" ${trackItem.on ? "(on)" : "(off)"} ok` : "Track changes MISSING FAILED"}`);
   const fitName = controlName(ribbon.control("zoomfit"));
   const fit = await type(fitName);

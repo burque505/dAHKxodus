@@ -2,6 +2,8 @@
 // as buttons on a ribbon tab (MainForm.AddCommand). The command palette (Alt+Q) lists them from there, scripts call them
 // as Doc calls, and a macro being recorded records them. What a command can do with the document is MainForm's
 // extension calls ("---- Extensions" in dAHKxodus.cs). Also mail merge data sources of their own (MainForm.AddMergeSource).
+// An extension hears that a window's document was saved, and where (MainForm.DocumentSaved), and can tell a window's
+// document from the next one it holds (MainForm.DocumentNumber).
 // Loaded by dAHKxodus.cs (#load).
 using System.Text.Json.Nodes;
 

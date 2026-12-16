@@ -282,6 +282,14 @@ class MainForm : Form {
             Call = async (w, args) => {
                 var text = args["text"]?.ToString() ?? "";
                 if (text == "refuse") throw new ExtensionCallError("refused", "measureExtensionCall: refused, as asked");
+                // (what the last save told extensions, file|file before|its document's number; this document's number)
+                if (text == "saved") return new JsonObject { ["text"] = measureSaved, ["values"] = w.DocumentNumber, ["bytes"] = false };
+                // (this document as a new one from its bytes, as an extension makes one: "new:" and its window's handle,
+                // or "this", or "none"; its number there)
+                if (text == "newDocument") {
+                    var target = await w.OpenNewDocumentAsync(await w.DocumentBytesAsync() ?? []);
+                    return new JsonObject { ["text"] = target == null ? "none" : target == w ? "this" : "new:" + (long)target.Handle, ["values"] = target?.DocumentNumber ?? -1, ["bytes"] = true };
+                }
                 // (an editor command run from an extension: its value; a refusal keeps the editor's code)
                 if (text == "editor") return new JsonObject { ["text"] = "editor:" + await w.EditorAsync("paragraphText"), ["values"] = 0, ["bytes"] = false };
                 if (text == "editorRefuse") await w.EditorAsync("insertRow", new JsonObject { ["where"] = "nowhere" });
@@ -289,6 +297,11 @@ class MainForm : Form {
                 return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
             },
         });
+        // (an extension hearing saves: once for the program, as an extension subscribes once)
+        if (measureOut != "" && !measureSavedHeard) {
+            measureSavedHeard = true;
+            DocumentSaved += (w, path, before) => measureSaved = $"{Path.GetFileName(path)}|{Path.GetFileName(before)}|{w.DocumentNumber}";
+        }
         // (a merge data source of an extension's: Select Recipients lists it; its fallback only while the page asks,
         // "measureFallback", so other documents' merge checks see no data)
         if (measureOut != "") AddMergeSource(new("measureSource", "Measure source", w => [""],
@@ -992,6 +1005,8 @@ class MainForm : Form {
     // ---- Extensions' mail merge data sources (host\Extensions.cs ExtensionMergeSource)
 
     static bool measureFallback;    // (the measure run's source: its fallback on)
+    static bool measureSavedHeard;    // (the measure run listens to DocumentSaved: what the last save said)
+    static string measureSaved = "";
     // The sources extensions added (AddMergeSource), in the order added.
     static readonly List<ExtensionMergeSource> ExtensionMergeSources = new();
     internal static IReadOnlyList<ExtensionMergeSource> MergeSources => ExtensionMergeSources;
@@ -1085,9 +1100,37 @@ class MainForm : Form {
     /// That template's file (its full path; e.g. for files a template names by a path relative to its folder); "" for any
     /// other document.
     public string DocumentTemplatePath => current == "" ? templatePath : "";
+    /// A number for the document in this window now: another one each time another document comes into it (opened, a
+    /// new one, a mail merge's result, the blank one Close Document leaves). Saving keeps it, Save As too. An extension
+    /// that remembers something of a window's document can tell by it, later, whether that document is still the one.
+    public int DocumentNumber => documentNumber;
+    int documentNumber;
+    /// A window's document was saved (Save, Save As, a script's Doc.Save): the window, the file written, and the file
+    /// it had before ("" for a new document; another file after Save As). Raised on the window's UI thread once the file
+    /// is written; what a handler throws is logged, and the save stays done.
+    public static event Action<MainForm, string, string>? DocumentSaved;
     /// A new untitled document from a .docx's bytes: in a new window, or in this one if it holds only an untouched new
     /// document (as a mail merge's result).
     public void OpenNewDocument(byte[] bytes) => OpenMerged(bytes);
+    /// As OpenNewDocument, waiting until the document is in the editor: the window it is in (this one or a new one),
+    /// whose DocumentNumber is the new document's; null when it could not be opened.
+    public async Task<MainForm?> OpenNewDocumentAsync(byte[] bytes) {
+        var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+        File.WriteAllBytes(temp, bytes);
+        MergedFiles.Add(temp);
+        if (Untouched) {
+            var started = false;
+            var ok = await WaitForDocument(() => started = OpenFile(temp, asNew: true));
+            if (!started) StartBlank();    // (as New from Template: it couldn't even start)
+            return ok ? this : null;
+        }
+        var window = OpenWindow("", this, template: temp);
+        var ready = await Task.WhenAny(window.firstDocument.Task, Task.Delay(180_000));
+        return ready == window.firstDocument.Task && window.firstDocument.Task.Result && !window.IsDisposed ? window : null;
+    }
+    /// Opens a file as File > Open does: the window that has it already comes to the front; else it opens here if this
+    /// window holds only an untouched new document, and in a new window if not.
+    public void OpenDocument(string path) => OpenPath(path, editTemplate: true);
     /// This window's document replaced by a new untitled one from a .docx's bytes, as a script's Doc.Merge does (the
     /// script goes on with it): the user is asked first to save unsaved changes, as New asks. True once it is in the
     /// editor; false when the user kept the document.
@@ -1407,6 +1450,7 @@ class MainForm : Form {
 
     bool WriteDocument(byte[] bytes, bool saveAs, string? target = null) {
         var path = current;
+        var before = current;
         // A measure run never writes over the document it opened, nor asks where: its saves go beside its copy.
         if (target != null) path = target;
         else if (measureOut != "") path = Path.ChangeExtension(measureOut, ".host.docx");
@@ -1456,6 +1500,9 @@ class MainForm : Form {
         UpdateTitle();
         RaiseEvent("Saved", new JsonObject { ["path"] = current });
         ReportModified();
+        foreach (var handler in DocumentSaved?.GetInvocationList().Cast<Action<MainForm, string, string>>() ?? [])
+            try { handler(this, current, before); }
+            catch (Exception ex) { Log("extension: what heard the save failed: " + ex); }
         _ = RunHookAsync(HookEvent.Saved, current);
         return true;
     }
@@ -2612,6 +2659,7 @@ class MainForm : Form {
     readonly TaskCompletionSource<bool> firstDocument = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     void DocumentReady(bool ok) {
+        documentNumber++;    // (first: what waits for the document may go on inside TrySetResult, and read it)
         documentWait?.TrySetResult(ok);
         documentWait = null;
         RaiseEvent("Opened", new JsonObject { ["path"] = current, ["fileName"] = DocName });
