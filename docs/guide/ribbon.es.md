@@ -47,6 +47,7 @@ En inglés, la cinta está en inglés (vea [Configuración](../reference/setting
 | Mayús+F3 | Cambiar mayúsculas y minúsculas (las recorre) |
 | Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | Alinear a la izquierda, centrar, alinear a la derecha, justificar |
 | Ctrl+Mayús+8 | Mostrar u ocultar ¶ |
+| Ctrl+Mayús+Espacio | Espacio de no separación |
 | Ctrl+Entrar, Ctrl+Mayús+Entrar | Salto de página, salto de columna |
 | Ctrl+Alt+M | Nuevo comentario |
 | Ctrl+Mayús+F5 | Marcador |

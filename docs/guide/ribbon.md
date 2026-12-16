@@ -47,6 +47,7 @@ In Spanish, the ribbon is in Spanish too (see [Settings](../reference/settings.m
 | Shift+F3 | Change Case (cycles) |
 | Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | Align left, center, right, justify |
 | Ctrl+Shift+8 | Show/Hide ¶ |
+| Ctrl+Shift+Space | Non-breaking space |
 | Ctrl+Enter, Ctrl+Shift+Enter | Page break, column break |
 | Ctrl+Alt+M | New comment |
 | Ctrl+Shift+F5 | Bookmark |

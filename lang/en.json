@@ -109,6 +109,7 @@
   "page.ribbonButtonsTip": "Put your macros on the ribbon as buttons of their own, here in My buttons",
   "page.buttonMissing": "(its macro, {0}, is not there)",
   "page.keyCut": "Cut",
+  "page.keyNbsp": "Non-breaking space",
   "page.keyCopyFormat": "Copy formatting",
   "page.keyPasteFormat": "Paste formatting",
   "page.keyDocStart": "Start of document",

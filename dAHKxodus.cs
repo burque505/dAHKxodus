@@ -105,7 +105,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.12";
+    public const string Version = "0.0.12.13";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -554,7 +554,7 @@ class MainForm : Form {
         buttonMissing = Lang.T("page.buttonMissing"),
         theme = Lang.T("page.theme"), themeTip = Lang.T("page.themeTip"),
         themes = AppTheme.All.Select(t => new { name = t.Name, label = t.Label }).ToArray(),
-        keyCut = Lang.T("page.keyCut"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),
+        keyCut = Lang.T("page.keyCut"), keyNbsp = Lang.T("page.keyNbsp"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),
         keyDocStart = Lang.T("page.keyDocStart"), keyDocEnd = Lang.T("page.keyDocEnd"),
         keyPrevPage = Lang.T("page.keyPrevPage"), keyNextPage = Lang.T("page.keyNextPage"),
         opening = Lang.T("page.opening"), openingCopy = Lang.T("page.openingCopy"), openingLabel = Lang.T("page.openingLabel"),

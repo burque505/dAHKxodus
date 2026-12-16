@@ -324,6 +324,13 @@ async function editChecks() {
   ctrl("y");
   await frame();
   results.push(`Ctrl+Y ${shows("daxtyped") ? "ok" : "FAILED"}`);
+  // Ctrl+Shift+Space: a non-breaking space, which the saved copy keeps (tests\check-saved.ps1).
+  caretAtEnd(editable()[0]);
+  document.activeElement?.dispatchEvent(new KeyboardEvent("keydown",
+    { key: " ", code: "Space", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+  document.execCommand("insertText", false, "daxnbsp");
+  await frame();
+  results.push(`Ctrl+Shift+Space ${shows(" daxnbsp") ? "ok" : "FAILED"}`);
 
   caretAtEnd(editable()[0]);
   const comment = ribbon.editor.addComment("A comment from the measure run.");
@@ -1673,7 +1680,7 @@ const ui = {
   myButtons: "My buttons", ribbonButtons: "Ribbon buttons…", ribbonButtonsTip: "Put your macros on the ribbon as buttons of their own, here in My buttons",
   buttonMissing: "(its macro, {0}, is not there)",
   // (the keys the page and the editor take without a button naming them: takenShortcuts)
-  keyCut: "Cut", keyCopyFormat: "Copy formatting", keyPasteFormat: "Paste formatting", keyDocStart: "Start of document",
+  keyCut: "Cut", keyNbsp: "Non-breaking space", keyCopyFormat: "Copy formatting", keyPasteFormat: "Paste formatting", keyDocStart: "Start of document",
   keyDocEnd: "End of document", keyPrevPage: "Previous page", keyNextPage: "Next page",
   // (the loading screen while a document opens: openBytes)
   opening: "Opening {0}", openingCopy: "Reading the document and laying out its paragraphs.", openingLabel: "Reading document",
@@ -2053,6 +2060,7 @@ function takenShortcuts() {
     ["Ctrl+Shift+G", tr("Legal numbering (1., 1.1, 1.1.1)")], ["Ctrl+Shift+C", ui.keyCopyFormat],
     ["Ctrl+Shift+V", ui.keyPasteFormat], ["Ctrl+Alt+Shift+V", tr("Keep Text Only")], ["Shift+F3", tr("Change Case (Shift+F3 cycles)")],
     ["Ctrl+Shift+8", tr("Show/Hide ¶: paragraph marks and tabs (Ctrl+Shift+8)")], ["Ctrl+Shift+F5", tr("Bookmark")], ["Ctrl+D", tr("Font settings")],
+    ["Ctrl+Shift+Space", ui.keyNbsp],
     ["Ctrl+Home", ui.keyDocStart], ["Ctrl+End", ui.keyDocEnd], ["Ctrl+PageUp", ui.keyPrevPage], ["Ctrl+PageDown", ui.keyNextPage],
     ["Alt+Shift+Left", tr("Promote (Alt+Shift+Left)")], ["Alt+Shift+Right", tr("Demote (Alt+Shift+Right)")],
     ["Alt+Shift+Up", tr("Move Up (Alt+Shift+Up)")], ["Alt+Shift+Down", tr("Move Down (Alt+Shift+Down)")],
@@ -3168,6 +3176,16 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   if (key === "p") openPalette(); else toggleRecording();
+}, true);
+// Ctrl+Shift+Space: a non-breaking space, as Word's key, typed where the caret is (the editor keeps a U+00A0 typed so
+// as one: the document gets it, not a plain space). Taken first, so no handler reads it as a plain space.
+window.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || (e.key !== " " && e.code !== "Space")) return;
+  const at = document.activeElement;
+  if (!at?.isContentEditable || !at.closest("#app")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  document.execCommand("insertText", false, " ");
 }, true);
 // Alt+Q: Word's key for its search box, which the palette is.
 window.addEventListener("keydown", (e) => {
