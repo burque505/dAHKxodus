@@ -105,7 +105,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.13";
+    public const string Version = "0.0.12.14";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -1914,7 +1914,10 @@ class MainForm : Form {
         var done = new TaskCompletionSource<JsonElement>();
         pendingPrints[id] = done;
         Send(new { type = "preparePrint", id });
-        var first = await Task.WhenAny(done.Task, Task.Delay(15_000));
+        // (the page answers, ready or not, once it has laid the pages out: in page view and again after updating the
+        // fields, a whole layout each, which for a 440-page novel on a 2012 i5 is about 8 s apiece; the limit is only
+        // for a page that never answers, as Export with markup's)
+        var first = await Task.WhenAny(done.Task, Task.Delay(180_000));
         pendingPrints.Remove(id);
         if (first != done.Task) { Log("print: the page did not get ready"); return null; }
         var r = done.Task.Result;

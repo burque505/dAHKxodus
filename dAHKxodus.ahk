@@ -101,6 +101,12 @@ for i, a in A_Args {
     else if StartFile = "" && (i = 1 || A_Args[i - 1] != "/measure")
         StartFile := a
 }
+; An installed or portable dAHKxodus has its C# built into dAHKxodus.exe and no dAHKxodus.cs: this script started on
+; its own there (a double-click, or run from AutoHotkey) starts the program instead, with the same file.
+if !FileExist(A_ScriptDir "\dAHKxodus.cs") && FileExist(A_ScriptDir "\dAHKxodus.exe") {
+    Run('"' A_ScriptDir '\dAHKxodus.exe"' (StartFile = "" ? "" : ' "' StartFile '"'), A_WorkingDir)
+    ExitApp()
+}
 ; .NET reads this when it starts (here, with the first C# call). The Docxodus engine runs in this process, and with
 ; profile-guided optimisation on, its precompiled code is first recompiled with counters added, and the open of a long
 ; document ran slower for it: a 9,500-paragraph document opened in 3.4 s with it off, 3.9 s with it on. A value set
