@@ -1,6 +1,7 @@
 # Checks a copy saved by a measure run (AutoHotkey64.exe dAHKxodus.ahk file.docx /measure out.docx) for what
 # milestone 1 promises in the file itself:
 #   - the comment the run added carries an author, initials and a date in Word's form (UTC, to the second);
+#   - the non-breaking space typed with Ctrl+Shift+Space is one in the file;
 #   - every picture is stored in word/media, and no relationship points at the package root's /media.
 #
 #   .\tests\check-saved.ps1 out.docx [-Author "name"]
@@ -44,6 +45,9 @@ try {
             Check "comment date, Word's form" ($d -match '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$') "w:date `"$d`""
         }
     }
+
+    $body = Entry "word/document.xml"
+    Check "non-breaking space kept (Ctrl+Shift+Space)" ($body -match " (</w:t>.*?<w:t[^>]*>)?daxnbsp") "no U+00A0 before daxnbsp"
 
     $pictures = @($zip.Entries | Where-Object { $_.FullName -match '\.(png|jpe?g|gif|bmp|tiff?|webp|emf|wmf|svg)$' } | ForEach-Object FullName)
     Check "pictures stored in word/media" ($pictures.Count -gt 0 -and -not ($pictures | Where-Object { $_ -notlike "word/media/*" })) ($pictures -join ", ")

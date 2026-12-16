@@ -109,6 +109,7 @@
   "page.ribbonButtonsTip": "Poner sus macros en la cinta como botones propios, aquí en Mis botones",
   "page.buttonMissing": "(su macro, {0}, no existe)",
   "page.keyCut": "Cortar",
+  "page.keyNbsp": "Espacio de no separación",
   "page.keyCopyFormat": "Copiar formato",
   "page.keyPasteFormat": "Pegar formato",
   "page.keyDocStart": "Inicio del documento",
