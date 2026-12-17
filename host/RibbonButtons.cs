@@ -1,7 +1,7 @@
 // Your own buttons on the ribbon: macros as buttons in a "My buttons" group on the Macros tab (web\index.html draws
 // them from the host's "macros" message). Kept in settings.ini's [RibbonButtons], in order:
-//   Button1=<macro file name>|<label>
-// (the macro found as the Macros list finds it: the user's own folder first, then the program's).
+//   Button1=<macro's key>|<label>    (its path below its macros folder: "Insert date.ahk", "Loans\Report.ahk")
+// (the macro found as Macros.Find finds it: the user's own folder first, then the program's, then an extension's).
 //   - RibbonButtons: the buttons kept.
 //   - RibbonButtonsDialog (the group's Ribbon buttons...): add, rename, remove and move them.
 // Loaded by dAHKxodus.cs (#load).

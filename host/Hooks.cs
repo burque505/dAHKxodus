@@ -9,7 +9,8 @@
 // BeforeSave and Closing wait for their macro to end (at most WaitSeconds), so that it can change the document before
 // it is saved, or save it before the window closes; the others don't wait. While an event's macro runs, that event
 // doesn't start it again (a Saved hook that saves). A hook can be switched off: its macro stays chosen, not run.
-//   settings.ini [Hooks]: <Event>=<macro> (a file name in the macros folders, the user's first, or a full path),
+//   settings.ini [Hooks]: <Event>=<macro> (a macro's key in the macros folders, "On Saved.ahk" or "Loans\Report.ahk",
+//   the user's first; or a full path),
 //   Off=<Event>,<Event> (the ones switched off).
 //   - EventHooks: the events, the hooks kept, a new hook macro's starting script.
 //   - EventHooksDialog (the Macros tab's Event hooks...): a macro for each event; New... makes one, Edit opens it,
@@ -84,11 +85,11 @@ public static class EventHooks {
         Save(All(), off);
     }
 
-    /// A hook's macro file: a full path as it is; a name, from the user's macros folder, else the program's.
+    /// A hook's macro file: a full path as it is; a key ("On Saved.ahk", "Loans\\Report.ahk"), the user's macro before the
+    /// program's, then an extension's (Macros.Find).
     public static string PathOf(string macro, string programFolder) {
         if (Path.IsPathRooted(macro)) return macro;
-        var mine = Path.Combine(Macros.UserFolder, macro);
-        return File.Exists(mine) ? mine : Path.Combine(programFolder, "macros", macro);
+        return Macros.Find(macro, programFolder)?.path ?? Path.Combine(programFolder, "macros", macro);
     }
 
     /// What the event means, in the user's language.
@@ -183,7 +184,7 @@ public sealed class EventHooksDialog : Form {
         folder.Click += (s, a) => {
             try {
                 Directory.CreateDirectory(Macros.UserFolder);
-                Macros.UpdateLib(Macros.UserFolder, programFolder);
+                Macros.UpdateLibs(programFolder);
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Macros.UserFolder}\"") { UseShellExecute = true });
             } catch (Exception ex) { MainForm.Log("macros folder: " + ex.Message); }
         };
@@ -204,7 +205,7 @@ public sealed class EventHooksDialog : Form {
 
     // The macros there are (the program's and the user's, by file name), and a macro chosen elsewhere; "(none)" first.
     void Fill(ComboBox box, string? chosen) {
-        var macros = Macros.List(programFolder).Select(m => Path.GetFileName(m.path))
+        var macros = Macros.List(programFolder).Select(m => m.key)
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         if (chosen != null && !macros.Contains(chosen, StringComparer.OrdinalIgnoreCase)) macros.Insert(0, chosen);
         box.Items.Clear();

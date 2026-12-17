@@ -214,7 +214,9 @@ class MainForm : Form {
         // (a measure run's copies go to a folder of its own, never among the user's)
         recovery = new Recovery(measureProcess ? Path.Combine(dir, "logs", "measure-recovery") : Recovery.DefaultFolder);
         // (a measure run's macro hotkeys are its own: one for the page's check, the user's untouched)
-        if (measureOut != "") MacroHotkeys.Override = new(StringComparer.OrdinalIgnoreCase) { ["Insert date.ahk"] = "Ctrl+Alt+J" };
+        if (measureOut != "") MacroHotkeys.Override = new(StringComparer.OrdinalIgnoreCase) { ["Insert date.ahk"] = "Ctrl+Alt+J", ["Moved.ahk"] = "Ctrl+Alt+Shift+M" };
+        // (and a macros folder of its own, as an extension adds one: sections, keys, Lib copies; never the user's)
+        if (measureOut != "" && firstWindow) MeasureMacroFolder();
         // (and its event hooks: none, until its check sets some)
         if (measureOut != "") EventHooks.Override = new(StringComparer.OrdinalIgnoreCase);
         // (and its ribbon button: one for the page's check)
@@ -1867,7 +1869,7 @@ class MainForm : Form {
                     CallAhk(CallTag, m.GetProperty("id").GetInt32(), Str("fn") + "\t" + Str("arg"));
                     break;
                 case "listMacros":    // the Macros tab's list is opening
-                    try { Macros.UpdateLib(Macros.UserFolder, dir); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    try { Macros.UpdateLibs(dir); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                     SendMacros();
                     break;
                 case "hotkeysRequest":    // the Macros tab's Hotkeys...: with the keys dAHKxodus itself uses (taken)
@@ -1906,7 +1908,7 @@ class MainForm : Form {
                 case "openMacrosFolder":
                     try {
                         Directory.CreateDirectory(Macros.UserFolder);
-                        Macros.UpdateLib(Macros.UserFolder, dir);
+                        Macros.UpdateLibs(dir);
                         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Macros.UserFolder}\"") { UseShellExecute = true });
                     } catch (Exception ex) { Log("macros folder: " + ex.Message); }
                     break;
@@ -2874,7 +2876,7 @@ class MainForm : Form {
         if (web.CoreWebView2 == null) return;
         var entries = Macros.List(dir);
         var buttons = RibbonButtons.All().Select(b => {
-            var m = entries.LastOrDefault(x => string.Equals(Path.GetFileName(x.path), b.Macro, StringComparison.OrdinalIgnoreCase));
+            var m = Macros.Find(b.Macro, dir, entries);
             return new { label = b.Label, macro = b.Macro, path = m?.path ?? "", title = m?.title ?? "", hotkey = m?.hotkey ?? "" };
         }).ToArray();
         Send(new { type = "macros", entries, buttons });
@@ -2979,7 +2981,7 @@ class MainForm : Form {
         if (asking || measureOut != "") return;
         asking = true;
         try {
-            var files = Macros.List(dir).Select(x => Path.GetFileName(x.path)).Distinct(StringComparer.OrdinalIgnoreCase)
+            var files = Macros.List(dir).Select(x => x.key).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase).ToList();
             using var dlg = new RibbonButtonsDialog(files, RibbonButtons.All());
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -2995,7 +2997,8 @@ class MainForm : Form {
         asking = true;
         try {
             // (the macros, then the snippets: one list, so a hotkey is never both a macro's and a snippet's)
-            var macros = Macros.List(dir).Select(x => (Path.GetFileName(x.path), x.label, Lang.T(x.user ? "hotkeys.mine" : "hotkeys.program"))).ToList();
+            var macros = Macros.List(dir).GroupBy(x => x.key, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(x => x.user ? 0 : 1).First())
+                .Select(x => (x.key, Macros.Shown(x), Lang.T(x.user ? "hotkeys.mine" : "hotkeys.program"))).ToList();
             var snippets = Snippets.List().Select(x => (Snippets.HotkeyPrefix + x.File, x.Name, Lang.T("hotkeys.snippet"))).ToList();
             var all = MacroHotkeys.All();
             foreach (var (file, keys) in Snippets.Hotkeys()) all[Snippets.HotkeyPrefix + file] = keys;
@@ -3017,8 +3020,8 @@ class MainForm : Form {
     void DeleteMacro(string path) {
         if (asking) return;
         var name = Path.GetFileNameWithoutExtension(path);
-        var mine = Macros.List(dir).Any(m => m.user && string.Equals(m.path, path, StringComparison.OrdinalIgnoreCase));
-        if (!mine) { SendStatus(Lang.T("macro.notYours", name)); return; }
+        var entry = Macros.List(dir).FirstOrDefault(m => m.user && string.Equals(m.path, path, StringComparison.OrdinalIgnoreCase));
+        if (entry == null) { SendStatus(Lang.T("macro.notYours", name)); return; }
         asking = true;
         try {
             if (MessageBox.Show(this, Lang.T("macro.deleteAsk", name), "dAHKxodus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -3031,11 +3034,41 @@ class MainForm : Form {
             }
         } finally { asking = false; }
         Log("macro deleted: " + Path.GetFileName(path));
-        // (its hotkey goes too, unless a macro of the same name is left in the program's folder)
-        if (!Macros.List(dir).Any(x => string.Equals(Path.GetFileName(x.path), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)))
-            MacroHotkeys.Set(Path.GetFileName(path), "");
+        // (its hotkey goes too, unless a macro of the same key is left in the program's folder)
+        if (!Macros.List(dir).Any(x => string.Equals(x.key, entry.key, StringComparison.OrdinalIgnoreCase)))
+            MacroHotkeys.Set(entry.key, "");
         SendStatus(Lang.T("macro.deleted", name));
         Everywhere(w => w.SendMacros());
+    }
+
+    // (Measure runs) Macro subfolders: logs\measure-macros added as an extension's folder ("Measure"), its subfolder Sub
+    // a section "Measure / Sub" with Insert date.ahk (the program's name: kept apart, the hotkey the program's) and
+    // Moved.ahk (its hotkey kept by the bare name "Moved.ahk", as before a move; it types a line through `#Include <Doc>`,
+    // the Lib copy UpdateLibs keeps in Sub). The page checks the list and runs Moved; here, the keys and the copies.
+    void MeasureMacroFolder() {
+        var root = Path.Combine(dir, "logs", "measure-macros");
+        var checks = new List<string>();
+        try {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            var sub = Path.Combine(root, "Sub");
+            Directory.CreateDirectory(sub);
+            Macros.Save(Path.Combine(sub, "Insert date.ahk"), "#Requires AutoHotkey v2.0\n#Include <Doc>\n; The measure run's: the program's name, in a section.\nDoc.InsertText(\"section date\")\n", dir);
+            Macros.Save(Path.Combine(sub, "Moved.ahk"), "#Requires AutoHotkey v2.0\n#Include <Doc>\n; The measure run's: a macro in a section.\nDoc.InsertText(\"moved macro ran\")\n", dir);
+            Directory.Delete(Path.Combine(sub, "Lib"), true);    // (UpdateLibs must make it again)
+            Macros.AddFolder(root, "Measure");
+            Macros.UpdateLibs(dir, root);
+            checks.Add($"lib copies {(File.Exists(Path.Combine(root, "Lib", "Doc.ahk")) && File.Exists(Path.Combine(sub, "Lib", "Doc.ahk")) ? "ok" : "FAILED")}");
+            var entries = Macros.List(dir);
+            var moved = entries.FirstOrDefault(e => e.label == "Moved");
+            checks.Add($"key {(moved?.key == "Measure\\Sub\\Moved.ahk" && moved.section == "Measure / Sub" ? "ok" : $"FAILED ({moved?.key} | {moved?.section})")}");
+            checks.Add($"no Lib section {(!entries.Any(e => e.section.Contains("Lib")) ? "ok" : "FAILED")}");
+            checks.Add($"bare name finds it {(Macros.Find("Moved.ahk", dir, entries)?.path == moved?.path ? "ok" : "FAILED")}");
+            checks.Add($"full key finds it {(Macros.Find(moved?.key ?? "", dir, entries)?.path == moved?.path ? "ok" : "FAILED")}");
+            var date = Macros.Find("Insert date.ahk", dir, entries);
+            checks.Add($"same name kept apart {(date != null && date.section == "" && entries.Count(e => e.label == "Insert date") == 2 ? "ok" : "FAILED")}");
+            checks.Add($"hook path {(EventHooks.PathOf("Moved.ahk", dir) == moved?.path ? "ok" : "FAILED")}");
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { checks.Add("FAILED (" + ex.Message + ")"); }
+        Log("measure: macro folders: " + string.Join(", ", checks));
     }
 
     // (Measure runs) The recording goes to logs\measure-recorded.ahk, no dialog; measureRunRecorded replays it.
@@ -3062,22 +3095,78 @@ class MainForm : Form {
     }
 }
 
-// The Macros tab's list: the .ahk files in the program's macros folder and in the user's (Macros beside
-// settings.ini), each with its first comment line as its tip.
+// The Macros tab's list: the .ahk files in the program's macros folder, in the user's (Macros beside settings.ini) and in
+// the folders extensions add (Macros.AddFolder), each with its first comment line as its tip. A subfolder (one level;
+// Lib never) is a section of the list: a heading, its macros under it; a folder of one name in the program's and the
+// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Loans"). A macro is known by
+// its key, its path below its folder ("Insert date.ahk", "Loans\Report.ahk"; an extension's "Extras\Loans\Loan check.ahk"),
+// which hotkeys, event hooks and ribbon buttons keep; a bare name kept before still finds a macro moved into a subfolder.
 static class Macros {
     /// user: one of the user's own (their Macros folder), which they may delete from the list. hotkey: its keys, or "".
-    public record Entry(string path, string label, string title, bool user, string hotkey);
+    /// key: what settings keep it by. section: the heading it is listed under ("": none, at the top).
+    public record Entry(string path, string label, string title, bool user, string hotkey, string key, string section);
+
+    // The folders extensions added: (folder, section), in the order added.
+    static readonly List<(string Folder, string Section)> extra = new();
+
+    /// An extension's macros folder, listed after the program's and the user's as a section of its own (section: its
+    /// heading, as "Extras"; its subfolders' "Extras / Loans"). Its macros start with `#Include` of Doc.ahk by a path of their
+    /// own (the program's macros: "..\Doc.ahk"). Call it from DaxExtensions.Starting or Started; again changes nothing.
+    public static void AddFolder(string folder, string section) {
+        folder = Path.GetFullPath(folder);
+        lock (extra) if (!extra.Any(x => string.Equals(x.Folder, folder, StringComparison.OrdinalIgnoreCase))) extra.Add((folder, section.Trim()));
+    }
 
     public static List<Entry> List(string programFolder) {
         var list = new List<Entry>();
         var hotkeys = MacroHotkeys.All();
-        foreach (var (folder, user) in new[] { (Path.Combine(programFolder, "macros"), false), (UserFolder, true) }) {
+        (string, bool, string)[] roots;
+        lock (extra) roots = new[] { (Path.Combine(programFolder, "macros"), false, ""), (UserFolder, true, "") }
+            .Concat(extra.Select(x => (x.Folder, false, x.Section))).ToArray();
+        var topLevel = new List<Entry>();
+        var sections = new List<Entry>();
+        foreach (var (folder, user, own) in roots) {
             if (!Directory.Exists(folder)) continue;
+            string Key(string file) => (own != "" ? own + "\\" : "") + Path.GetRelativePath(folder, file);
+            Entry Make(string file, string section) {
+                var key = Key(file);
+                var keys = hotkeys.GetValueOrDefault(key)
+                    ?? (key.Contains('\\') ? hotkeys.GetValueOrDefault(Path.GetFileName(file)) : null) ?? "";    // (a bare name, kept before it moved)
+                return new Entry(file, Path.GetFileNameWithoutExtension(file), Tip(file), user, keys, key, section);
+            }
             foreach (var file in Directory.EnumerateFiles(folder, "*.ahk").Order(StringComparer.OrdinalIgnoreCase))
-                list.Add(new Entry(file, Path.GetFileNameWithoutExtension(file), Tip(file), user, hotkeys.GetValueOrDefault(Path.GetFileName(file)) ?? ""));
+                (own == "" ? topLevel : sections).Add(Make(file, own));
+            foreach (var sub in SubFolders(folder))
+                foreach (var file in Directory.EnumerateFiles(sub, "*.ahk").Order(StringComparer.OrdinalIgnoreCase))
+                    sections.Add(Make(file, (own != "" ? own + " / " : "") + Path.GetFileName(sub)));
         }
+        // (a bare name's hotkey goes to one macro only: the top level's, if one has that name)
+        var bare = topLevel.Select(e => e.key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        sections = sections.Select(e => e.hotkey != "" && !hotkeys.ContainsKey(e.key) && bare.Contains(Path.GetFileName(e.path)) ? e with { hotkey = "" } : e).ToList();
+        // (the program's and the user's sections by name, then the extensions', each in the order added)
+        var order = roots.Select(r => r.Item3).ToList();
+        list.AddRange(topLevel);
+        list.AddRange(sections.OrderBy(e => order.IndexOf(e.section.Split(" / ")[0]) is var i && i > 0 ? i : 0)
+            .ThenBy(e => e.section, StringComparer.OrdinalIgnoreCase));    // (stable: each section's own order kept)
         return list;
     }
+
+    // A folder's subfolders listed as sections: one level, Lib (Doc.ahk's copy) and hidden ones never.
+    static IEnumerable<string> SubFolders(string folder) =>
+        Directory.EnumerateDirectories(folder).Where(d => !Path.GetFileName(d).Equals("Lib", StringComparison.OrdinalIgnoreCase)
+            && !new DirectoryInfo(d).Attributes.HasFlag(FileAttributes.Hidden)).Order(StringComparer.OrdinalIgnoreCase);
+
+    /// The macro a key names (as hotkeys, hooks and ribbon buttons keep it): the user's before the program's, then the
+    /// extensions'; a bare name ("Report.ahk") kept before the macro moved into a subfolder still finds it. Null: none.
+    public static Entry? Find(string key, string programFolder, List<Entry>? entries = null) {
+        entries ??= List(programFolder);
+        Entry? Best(IEnumerable<Entry> found) => found.OrderBy(e => e.user ? 0 : 1).FirstOrDefault();
+        return Best(entries.Where(e => string.Equals(e.key, key, StringComparison.OrdinalIgnoreCase)))
+            ?? (key.Contains('\\') ? null : Best(entries.Where(e => string.Equals(Path.GetFileName(e.path), key, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Loans / Report".
+    public static string Shown(Entry e) => e.section == "" ? e.label : e.section + " / " + e.label;
 
     /// The user's own macros: recorded ones are saved here (Macros beside settings.ini).
     public static string UserFolder => Path.Combine(AppFolders.Roaming, "Macros");
@@ -3097,6 +3186,14 @@ static class Macros {
         Directory.CreateDirectory(folder);
         UpdateLib(folder, programFolder);
         File.WriteAllText(path, script.Replace("\r\n", "\n").Replace("\n", "\r\n"), new System.Text.UTF8Encoding(false));
+    }
+
+    /// Keeps Lib\Doc.ahk current in the user's Macros folder and in each of its subfolders (`#Include <Doc>` looks only in
+    /// the script's own Lib).
+    public static void UpdateLibs(string programFolder, string? folder = null) {
+        folder ??= UserFolder;
+        UpdateLib(folder, programFolder);
+        if (Directory.Exists(folder)) foreach (var sub in SubFolders(folder)) UpdateLib(sub, programFolder);
     }
 
     /// Keeps <folder>\Lib\Doc.ahk the same as the program's Doc.ahk (a newer dAHKxodus may have changed it).
