@@ -59,6 +59,11 @@ try {
         r := {text: e.Message}
     Check("extension runs an editor command", SubStr(r.text, 1, 7) = "editor:", r.text)
     Check("extension's editor command refused", ErrorCode(() => Doc.MeasureExtensionCall("editorRefuse")) = "bad_arguments")
+    ; the Hotstrings list (the measure run's own: "tst" on, "off" off)
+    hs := Doc.Hotstrings()
+    Check("hotstrings list", hs.Length = 2 && hs[1].abbreviation == "tst" && hs[1].options == "*" && hs[1].on && !hs[2].on && hs[1].kind == "text")
+    Check("hotstring expands", Doc.ExpandHotstring("tst") == "Test text")
+    Check("no such hotstring", ErrorCode(() => Doc.ExpandHotstring("nope")) = "bad_arguments")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 

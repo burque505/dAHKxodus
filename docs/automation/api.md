@@ -203,6 +203,16 @@ Doc.SaveSnippet(name)
 
 Keep the selection as a snippet called name (one of that name is replaced).
 
+### SetCustomProperty
+
+```autohotkey
+Doc.SetCustomProperty(name, value?)
+```
+
+*name*: text · *value*: text (optional)
+
+Set a custom document property as text (Word's File &gt; Properties &gt; Custom), as one undo step; value left out or null removes it.
+
 ### Undo
 
 ```autohotkey
@@ -1609,6 +1619,16 @@ object, or null
 
 The cells selected as whole cells: {rows: [first, last], columns: [first, last], cells, tableRows, tableColumns} (from 0, on the table's grid); null when no cells are.
 
+### CustomProperties
+
+```autohotkey
+value := Doc.CustomProperties
+```
+
+array of objects
+
+The document's custom properties (Word's File &gt; Properties &gt; Custom): an array of {name, value}, in the file's order.
+
 ### FontSizeAtCaret
 
 ```autohotkey
@@ -1851,6 +1871,16 @@ How many words the body has.
 
 ## Event hooks
 
+### ExpandHotstring
+
+```autohotkey
+Doc.ExpandHotstring(abbreviation)
+```
+
+*abbreviation*: text · returns: the text
+
+What a hotstring of the list inserts now (its kind makes the text: "text" as written, an extension's its own way); refused, saying why, when it can't.
+
 ### Hooks
 
 ```autohotkey
@@ -1860,6 +1890,16 @@ Doc.Hooks()
 returns: array
 
 The event hooks: an array of {event, macro, on}, one per event (macro "": none).
+
+### Hotstrings
+
+```autohotkey
+Doc.Hotstrings()
+```
+
+returns: array
+
+The Hotstrings list (Macros &gt; Hotstrings…): an array of {on, abbreviation, options, kind, inserts}. Your own file's hotstrings are not in it.
 
 ### SetHook
 

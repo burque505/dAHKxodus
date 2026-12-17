@@ -37,6 +37,7 @@
 #load "host\MacroDialog.cs"
 #load "host\Hooks.cs"
 #load "host\RibbonButtons.cs"
+#load "host\Hotstrings.cs"
 #load "host\Snippets.cs"
 #load "host\PrintPages.cs"
 #load "host\MarkupPdf.cs"
@@ -558,7 +559,7 @@ class MainForm : Form {
         recordHeader = Lang.T("page.recordHeader"), recordMoved = Lang.T("page.recordMoved"), recordSkipped = Lang.T("page.recordSkipped"),
         macrosFolder = Lang.T("page.macrosFolder"), macroDeleteTip = Lang.T("page.macroDeleteTip"),
         hotkeys = Lang.T("page.hotkeys"), hotkeysTip = Lang.T("page.hotkeysTip"),
-        hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"),
+        hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"), hotstrings = Lang.T("page.hotstrings"), hotstringsTip = Lang.T("page.hotstringsTip"),
         myButtons = Lang.T("page.myButtons"), ribbonButtons = Lang.T("page.ribbonButtons"), ribbonButtonsTip = Lang.T("page.ribbonButtonsTip"),
         buttonMissing = Lang.T("page.buttonMissing"),
         theme = Lang.T("page.theme"), themeTip = Lang.T("page.themeTip"),
@@ -627,7 +628,10 @@ class MainForm : Form {
             } catch (Exception ex) { Log("settings at close: " + ex.Message); }
         }
         base.OnFormClosed(e);
-        if (Windows.Count == 0) Application.ExitThread();    // (the last window: the program ends)
+        if (Windows.Count == 0) {    // (the last window: the program ends, and the hotstrings with it)
+            Hotstrings.StopAll();
+            Application.ExitThread();
+        }
     }
 
     void SendRecent() {
@@ -998,6 +1002,25 @@ class MainForm : Form {
         var i = ExtensionCommands.FindIndex(c => c.Name.Equals(command.Name, StringComparison.OrdinalIgnoreCase));
         if (i >= 0) ExtensionCommands[i] = command; else ExtensionCommands.Add(command);
         Everywhere(w => w.SendExtensionCommands());
+    }
+
+    /// Starts a macro (an .ahk file), as the Macros tab does: its own AutoHotkey process, its Doc calls going to this
+    /// window. Waits for dAHKxodus.ahk if it isn't ready yet (at most 20 s). Returns the process's id, or null when it
+    /// could not be started (logged). For a macro an extension starts itself, such as one that stays running.
+    public async Task<int?> StartMacroAsync(string path) {
+        for (var i = 0; i < 100 && Ahk == IntPtr.Zero; i++) await Task.Delay(200);
+        if (!File.Exists(path)) { Log("macro not started: no " + path); return null; }
+        var (ok, answer) = await AhkAsync(RunMacroTag, path);
+        if (ok && int.TryParse(answer, out var pid)) { Log($"macro started: {Path.GetFileName(path)} (process {pid})"); return pid; }
+        Log($"macro not started: {Path.GetFileName(path)}: {answer}");
+        return null;
+    }
+
+    /// The AutoHotkey that runs dAHKxodus.ahk and the macros (its A_AhkPath), or null when it hasn't answered.
+    public async Task<string?> AhkPathAsync() {
+        for (var i = 0; i < 100 && Ahk == IntPtr.Zero; i++) await Task.Delay(200);
+        var (ok, answer) = await AhkAsync(CallTag, "AhkPath\t");
+        return ok && File.Exists(answer) ? answer : null;
     }
 
     // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
@@ -1800,6 +1823,9 @@ class MainForm : Form {
                 case "hooksRequest":    // the Macros tab's Event hooks...
                     BeginInvoke(ShowHooks);
                     break;
+                case "hotstringsRequest":    // the Macros tab's Hotstrings...
+                    BeginInvoke(ShowHotstrings);
+                    break;
                 case "headlineDefaults":    // the editor's own Headline Case lists, for a headline-case.txt not made yet
                     try {
                         if (!File.Exists(HeadlineListsPath)) {
@@ -2338,6 +2364,8 @@ class MainForm : Form {
         ("saveSnippet", "edit", "Keep the selection as a snippet called name (one of that name is replaced).", ["name"], "true once saved, false with nothing selected"),
         ("hooks", "hooks", "The event hooks: an array of {event, macro, on}, one per event (macro \"\": none).", [], "array"),
         ("setHook", "hooks", "Give an event (Started, Opened, NewDocument, BeforeSave, Saved, PdfExported, Closing) a macro to run: a file name in the macros folders, or a full path; \"\" takes it away.", ["event", "macro"], null),
+        ("hotstrings", "hooks", "The Hotstrings list (Macros > Hotstrings…): an array of {on, abbreviation, options, kind, inserts}. Your own file's hotstrings are not in it.", [], "array"),
+        ("expandHotstring", "hooks", "What a hotstring of the list inserts now (its kind makes the text: \"text\" as written, an extension's its own way); refused, saying why, when it can't.", ["abbreviation"], "the text"),
         ("setHookOn", "hooks", "Switch an event's hook on or off; its macro stays chosen.", ["event", "on"], null),
     ];
 
@@ -2590,6 +2618,14 @@ class MainForm : Form {
                     ["event"] = ev.ToString(), ["macro"] = hookList.GetValueOrDefault(ev.ToString()) ?? "", ["on"] = !hooksOff.Contains(ev.ToString()),
                 }).ToArray()));
             case "setHook":
+            case "hotstrings":
+                return Ok(JsonSerializer.SerializeToNode(Hotstrings.All().Select(h => new { on = h.On, abbreviation = h.Abbreviation, options = h.Options, kind = h.Kind, inserts = h.Inserts })));
+            case "expandHotstring": {
+                var abbr = Arg("abbreviation");
+                var h = Hotstrings.All().FirstOrDefault(x => x.Abbreviation == abbr) ?? throw new ScriptError("bad_arguments", $"{name}: there is no hotstring \"{abbr}\"");
+                var (text, why) = Hotstrings.Expand(h);
+                return text != null ? Ok(text) : throw new ScriptError("refused", why ?? "");
+            }
             case "setHookOn":
                 if (!EventHooks.TryParse(Arg("event"), out var hookEvent))
                     throw new ScriptError("bad_arguments", $"{name}: there is no event \"{Arg("event")}\" (events: {string.Join(", ", Enum.GetNames<HookEvent>())})");
@@ -2668,7 +2704,11 @@ class MainForm : Form {
         ReportModified();
         if (!ok) return;
         // The hooks: Started once, when the first document is in; Opened for each document opened from a file.
-        if (!startedHookRun && firstWindow) { startedHookRun = true; _ = RunHookAsync(HookEvent.Started, current); }
+        if (!startedHookRun && firstWindow) {
+            startedHookRun = true;
+            _ = RunHookAsync(HookEvent.Started, current);
+            if (measureOut == "") _ = Hotstrings.RestartAsync(this, dir);    // (the list's script and the user's own file, when on)
+        }
         firstDocument.TrySetResult(ok);
         if (current != "" && !newRequested) _ = RunHookAsync(HookEvent.Opened, current);
     }
@@ -2798,6 +2838,23 @@ class MainForm : Form {
     }
 
     // The Macros tab's Event hooks...: a macro for each event; OK keeps them.
+    // The Macros tab's Hotstrings...: the list and the user's own file; OK keeps them and starts the scripts again.
+    void ShowHotstrings() {
+        if (asking || measureOut != "") return;
+        asking = true;
+        try {
+            using var dlg = new HotstringsDialog(Hotstrings.All(), Hotstrings.OwnFileOn, dir);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            Hotstrings.Save(dlg.Result);
+            Hotstrings.OwnFileOn = dlg.OwnFileResult;
+            Log($"hotstrings saved ({dlg.Result.Count}, {dlg.Result.Count(h => h.On)} on; own file {(dlg.OwnFileResult ? "on" : "off")})");
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            MessageBox.Show(this, Lang.T("macro.saveFailed", ex.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        } finally { asking = false; }
+        _ = Hotstrings.RestartAsync(this, dir);
+    }
+
     void ShowHooks() {
         if (asking || measureOut != "") return;
         asking = true;
@@ -3069,6 +3126,67 @@ class MainForm : Form {
             checks.Add($"hook path {(EventHooks.PathOf("Moved.ahk", dir) == moved?.path ? "ok" : "FAILED")}");
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { checks.Add("FAILED (" + ex.Message + ")"); }
         Log("measure: macro folders: " + string.Join(", ", checks));
+        _ = MeasureStartMacro(root);
+        MeasureHotstrings();
+    }
+
+    // (Measure runs) The Hotstrings list: what OK refuses, what a hotstring inserts, an extension's kind, the Doc calls'
+    // list (a list of the run's own, never the user's).
+    void MeasureHotstrings() {
+        var checks = new List<string>();
+        try {
+            Hotstrings.Override = new();
+            Hotstrings.AddKind(new("measureUpper", "Upper", h => h.Inserts == "none" ? (null, "nothing to make") : (h.Inserts.ToUpperInvariant(), null)) {
+                Check = text => text.Contains('{') ? "no braces" : null,
+            });
+            Hotstring H(string a, string o = "", string k = "text", string i = "x", bool on = true) => new(on, a, o, k, i);
+            int Count(params Hotstring[] list) => Hotstrings.Problems(list.ToList()).Count;
+            checks.Add($"good options {(Count(H("a", "*"), H("b", "*?C B0"), H("c", "O Z K10 P2 SE T"), H("d", "C1 R0"), H("e", "S S0 b o")) == 0 ? "ok" : "FAILED")}");
+            checks.Add($"bad options {(Count(H("a", "*1")) == 1 && Count(H("b", "Q")) == 1 && Count(H("c", ":")) == 1 ? "ok" : "FAILED")}");
+            checks.Add($"abbreviations {(Count(H("")) == 1 && Count(H("a"), H("a")) == 1 && Count(H("a\tb")) == 1 && Count(H(new string('a', 41))) == 1 && Count(H("ab", i: " ")) == 1 ? "ok" : "FAILED")}");
+            checks.Add($"kinds {(Count(H("a", k: "measureUpper", i: "{x}")) == 1 && Count(H("a", k: "noSuchKind")) == 1 && Count(H("a", k: "measureUpper")) == 0 ? "ok" : "FAILED")}");
+            checks.Add($"expand {(Hotstrings.Expand(H("a", i: "Dear Sir")).Text == "Dear Sir" && Hotstrings.Expand(H("a", k: "measureUpper", i: "abc")).Text == "ABC"
+                && Hotstrings.Expand(H("a", k: "measureUpper", i: "none")).Why == "nothing to make" && Hotstrings.Expand(H("a", k: "noSuchKind")).Text == null ? "ok" : "FAILED")}");
+            Hotstrings.Save(new() { H("tst", "*", i: "Test text"), H("off", on: false) });
+            checks.Add($"saved {(Hotstrings.All().Count == 2 && Hotstrings.All()[0].Options == "*" ? "ok" : "FAILED")}");
+            var script = Hotstrings.Build(new() {
+                H("t;x", "* C", i: "Dear Sir,`{Enter}"), H("c", "", "code", "Run(\"x\")\nMsgBox()", on: true) with { Everywhere = true },
+                H("x", "X", "code", "MsgBox()"), H("u", "O", "measureUpper", "abc"), H("off", on: false) }, out var spans);
+            checks.Add($"script {(script.Contains(":*C:t`;x::Dear Sir,``{Enter}") && script.Contains(":X:x::MsgBox()") && script.Contains("DaxExpand(\"u\", true)")
+                && script.IndexOf("::c:: {") > 0 && script.IndexOf("::c:: {") < script.IndexOf("#HotIf DaxWindow()") && script.Contains("    Run(\"x\")") && !script.Contains(":off:") && spans.Count == 4 ? "ok" : "FAILED")}");
+            checks.Add($"options ticked {(Hotstrings.WithOption("*?", "C", true) == "* ? C" && Hotstrings.HasOption("C1", "C") == false && Hotstrings.HasOption("* *0", "*") == false
+                && Hotstrings.WithOption("B0 O", "B0", false) == "O" ? "ok" : "FAILED")}");
+            checks.Add($"x needs code {(Count(H("a", "X")) == 1 && Count(H("a", "X", "code", "a\nb")) == 1 && Count(H("a", "X", "code", "MsgBox()")) == 0 ? "ok" : "FAILED")}");
+        } catch (Exception ex) { checks.Add("FAILED (" + ex.Message + ")"); }
+        Log("measure: hotstrings: " + string.Join(", ", checks));
+        _ = MeasureHotstringsLoad();
+        // (the list stays the run's: tests\doc-check.ahk reads it through Doc.Hotstrings and Doc.ExpandHotstring)
+    }
+
+    // (Measure runs) An extension starts a macro itself (StartMacroAsync): one that ends at once, its process id back.
+    async Task MeasureStartMacro(string root) {
+        var path = Path.Combine(root, "Starts.ahk");
+        try { Macros.Save(path, "#Requires AutoHotkey v2.0\n; The measure run's: started by StartMacroAsync, ends at once.\nExitApp\n", dir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("measure: start macro FAILED (" + ex.Message + ")"); return; }
+        var pid = await StartMacroAsync(path);
+        var none = await StartMacroAsync(Path.Combine(root, "No such macro.ahk"));
+        Log($"measure: start macro {(pid > 0 && none == null ? "ok" : $"FAILED ({pid}, {none})")}");
+    }
+
+    // (Measure runs) AutoHotkey itself loads a list of every kind (/validate), and names the one it can't load.
+    async Task MeasureHotstringsLoad() {
+        Hotstrings.AhkPath = await AhkPathAsync();
+        Hotstring H(string a, string o, string k, string i) => new(true, a, o, k, i);
+        var good = new List<Hotstring> {
+            H("t;x", "* C", "text", "Dear Sir,`{Enter} 50% {{} "), H("blk", "?", "code", "Run(\"notepad.exe\")\nMsgBox(\"x\")") with { Everywhere = true },
+            H("one", "X", "code", "MsgBox(\"y\")"), H("u", "O", "measureUpper", "abc"), H("{", "B0 T", "text", "{"),
+            // (AutoHotkey's own example of stacked hotstrings on one function, as written)
+            H("btw cases", "", "script", ":C:BTW::\n:C:Btw::\n: :btw::\n    case_conform_btw(hs)\n    {\n        if (hs == \":C:BTW\")\n            Send \"BY THE WAY\"\n        else if (hs == \":C:Btw\")\n            Send \"By the way\"\n        else\n            Send \"by the way\"\n    }") with { Everywhere = true },
+        };
+        var bad = good.Append(H("oops", "", "code", "MsgBox(\"unclosed")).ToList();
+        var goodSaid = await Task.Run(() => Hotstrings.Validate(good, dir));
+        var badSaid = await Task.Run(() => Hotstrings.Validate(bad, dir));
+        Log($"measure: hotstrings load {(goodSaid == null && badSaid != null && badSaid.Contains("\"oops\"") ? "ok" : $"FAILED ({goodSaid} / {badSaid})")}");
     }
 
     // (Measure runs) The recording goes to logs\measure-recorded.ahk, no dialog; measureRunRecorded replays it.

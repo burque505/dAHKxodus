@@ -14,7 +14,7 @@ Los comandos de dAHKxodus están en una cinta, como los de Word:
 | **Correspondencia** | combinación de correspondencia: destinatarios, campos combinados, Bloque de direcciones, Línea de saludo, Reglas, Sobres, Etiquetas, Vista previa de resultados |
 | **Revisar** | Comentarios, Control de cambios, marcas, Aceptar y Rechazar, Comparar |
 | **Vista** | Vista de página y Continua, Esquema, Zoom, Panel de navegación, Regla, Marcadores, Tema |
-| **Macros** | sus macros, Grabar macro, Teclas de acceso, Eventos, Botones de la cinta, Paleta de comandos |
+| **Macros** | sus macros, Grabar macro, Teclas de acceso, Eventos, Hotstrings, Botones de la cinta, Paleta de comandos |
 | **Extensiones** | solo aparece cuando una extensión le añade comandos |
 
 Junto a ellas aparecen pestañas para lo que está seleccionado: las de **Tabla** en una tabla, **Formato de imagen** para una imagen, **Formato de forma** para un cuadro de texto, **Encabezado y pie** en un encabezado o pie de página, **Esquema** en la vista Esquema.

@@ -2151,6 +2151,8 @@ function labelButtons() {
   renderUserButtons();
   const hooks = document.querySelector(".dax-hooksbutton");
   if (hooks) { hooks.textContent = ui.hooks; hooks.title = ui.hooksTip; }
+  const hotstringsButton = document.querySelector(".dax-hotstringsbutton");
+  if (hotstringsButton) { hotstringsButton.textContent = ui.hotstrings; hotstringsButton.title = ui.hotstringsTip; }
   const compareLabel = document.querySelector(".dax-comparegroup .dxr-glabel");
   if (compareLabel) compareLabel.textContent = ui.compareGroup;
   const compareButton = document.querySelector(".dax-comparebutton");
@@ -2237,6 +2239,7 @@ function addMacrosTab() {
     + '<button type="button" class="dax-recordbutton"></button>'
     + '<button type="button" class="dax-hotkeysbutton"></button>'
     + '<button type="button" class="dax-hooksbutton"></button>'
+    + '<button type="button" class="dax-hotstringsbutton"></button>'
     + '<button type="button" class="dax-palettetab"></button></div></div>'
     + '<div class="dxr-group dax-usergroup"><span class="dxr-glabel"></span><div class="dxr-row">'
     + '<span class="dax-userbuttons"></span><button type="button" class="dax-ribbonbuttons"></button></div></div>';
@@ -2250,6 +2253,9 @@ function addMacrosTab() {
   const hooksButton = panel.querySelector(".dax-hooksbutton");
   hooksButton.addEventListener("mousedown", (e) => e.preventDefault());
   hooksButton.addEventListener("click", () => post({ type: "hooksRequest" }));
+  const hotstringsButton = panel.querySelector(".dax-hotstringsbutton");
+  hotstringsButton.addEventListener("mousedown", (e) => e.preventDefault());
+  hotstringsButton.addEventListener("click", () => post({ type: "hotstringsRequest" }));
   const recordButton = panel.querySelector(".dax-recordbutton");
   recordButton.addEventListener("mousedown", (e) => e.preventDefault());
   recordButton.addEventListener("click", toggleRecording);
