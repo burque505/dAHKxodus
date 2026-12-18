@@ -18,6 +18,8 @@ class Bridge {
         suffix := (d >= 11 && d <= 13) || m = 0 || m > 3 ? "th" : ["st", "nd", "rd"][m]
         return "the " d suffix " day of " FormatTime(, "MMMM") ", " A_YYYY
     }
+    ; the AutoHotkey running this (and the macros): the host checks the Hotstrings list with it (/validate)
+    static AhkPath(arg := "") => A_AhkPath
 }
 
 Persistent

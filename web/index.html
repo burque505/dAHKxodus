@@ -10,6 +10,8 @@
   #app .dax-settings { font-size: 22px; line-height: 1; padding: 0 6px; }
   /* The Macros tab's list (as AhkWord's macros gallery): under its button, styled as the ribbon's File menu. */
   .dax-macromenu { position: fixed; }
+  /* A section's heading in it (a subfolder of a macros folder, or an extension's folder): not a command. */
+  .dax-macrohead { padding: 6px 14px 2px; font-size: 11px; font-weight: 600; opacity: 0.65; cursor: default; user-select: none; }
   /* The command palette (Ctrl+Shift+P): a box at the top, over the editor, in the ribbon's colours. */
   /* Its box in the title bar, Word's "Search (Alt+Q)": a field look, in the middle; a click (or Alt+Q) opens it. */
   #app .dax-palette-button {
@@ -576,6 +578,37 @@ async function hotkeyChecks() {
   const until = performance.now() + 15000;
   while (performance.now() < until && !ribbon.exec("text").includes(year)) await new Promise((r) => setTimeout(r, 200));
   out.push(`ran ${ribbon.exec("text").includes(year) ? "ok" : `FAILED (text ${JSON.stringify(ribbon.exec("text"))})`}`);
+  return out.join(", ");
+}
+
+// Macro subfolders: the measure run's folder (the host's: logs\measure-macros as an extension's "Measure", its Sub a
+// section) is listed under its heading after the others, in the menu and the palette; Insert date of the program and of
+// the section kept apart (the hotkey the program's); Moved's hotkey kept by its bare name; Moved runs from the section,
+// finding Doc.ahk through its Lib copy.
+async function macroSectionChecks() {
+  const out = [];
+  post({ type: "listMacros" });
+  await new Promise((r) => setTimeout(r, 500));
+  const list = macros();
+  const moved = list.find((m) => m.label === "Moved");
+  out.push(`listed ${moved?.section === "Measure / Sub" ? "ok" : `FAILED (${JSON.stringify(list.map((m) => m.section ?? ""))})`}`);
+  const firstOfSection = list.find((m) => m.section === "Measure / Sub");
+  out.push(`heading ${firstOfSection?.heading === "Measure / Sub" && firstOfSection.separatorBefore && list.indexOf(firstOfSection) > list.findIndex((m) => m.path && !m.section) ? "ok" : "FAILED"}`);
+  const dates = list.filter((m) => m.label === "Insert date");
+  out.push(`same name apart ${dates.length === 2 && dates.find((m) => !m.section)?.hotkey === "Ctrl+Alt+J" && dates.find((m) => m.section)?.hotkey === "" ? "ok" : `FAILED (${JSON.stringify(dates.map((m) => [m.section, m.hotkey]))})`}`);
+  out.push(`bare-name hotkey ${moved?.hotkey === "Ctrl+Alt+Shift+M" ? "ok" : `FAILED (${moved?.hotkey})`}`);
+  renderMacroMenu();
+  const heads = Array.from(document.querySelectorAll(".dax-macromenu .dax-macrohead")).map((h) => h.textContent);
+  out.push(`menu heading ${heads.includes("Measure / Sub") ? "ok" : `FAILED (${heads.join(" | ")})`}`);
+  out.push(`palette place ${paletteItems().find((i) => i.key === "m:" + moved?.path)?.where === `${ui.paletteMacro} / Measure / Sub` ? "ok" : "FAILED"}`);
+  openInContinuousView();
+  ribbon.openBlank("section-macro.docx");
+  caretAtStart(); relabel();
+  await frame();
+  if (moved) runMacro(moved);
+  const until = performance.now() + 15000;
+  while (performance.now() < until && !ribbon.exec("text").includes("moved macro ran")) await new Promise((r) => setTimeout(r, 200));
+  out.push(`ran ${ribbon.exec("text").includes("moved macro ran") ? "ok" : `FAILED (text ${JSON.stringify(ribbon.exec("text"))})`}`);
   return out.join(", ");
 }
 
@@ -1443,7 +1476,8 @@ async function paletteChecks() {
   out.push(`macro ${macroItem ? `"${macroItem.name}" ok` : "Insert date MISSING FAILED"}`);
   const marginItem = all.find((i) => i.key.startsWith("s:margins:"));
   out.push(`list choice ${marginItem ? `"${marginItem.name}" @ ${marginItem.where} ok` : "margins MISSING FAILED"}`);
-  const trackItem = all.find((i) => i.key === "c:trackchanges");
+  // (searched for when the first 300 shown leave it out: an extension's commands come before it)
+  const trackItem = all.find((i) => i.key === "c:trackchanges") ?? (await type("track")).find((i) => i.key === "c:trackchanges");
   out.push(`switch ${trackItem ? `"${trackItem.name}" ${trackItem.on ? "(on)" : "(off)"} ok` : "Track changes MISSING FAILED"}`);
   const fitName = controlName(ribbon.control("zoomfit"));
   const fit = await type(fitName);
@@ -1988,14 +2022,17 @@ const hostFileMenu = () => [
 ];
 // The macros on the Macros tab: an AutoHotkey function (class Bridge in dAHKxodus.ahk) whose answer is typed at the
 // caret, then the scripts in the macros folders (the host lists them each time the list opens: "macros"), which
-// dAHKxodus.ahk starts and which drive the editor through Doc.ahk.
+// dAHKxodus.ahk starts and which drive the editor through Doc.ahk. A subfolder's macros come after the others, under its
+// heading (section; the host lists them so, each section's together).
 let macroFiles = [];
 let macroButtons = [];    // (the user's ribbon buttons: [{label, macro, path, title, hotkey}])
 let renderMacroMenu = () => {};    // (addMacrosTab's: draws the open list again)
 const macros = () => [
   { fn: "LegalDate", label: ui.ahk, title: ui.ahkTip },
   ...macroFiles.map((m, i) => ({
-    path: m.path, label: m.label, user: !!m.user, separatorBefore: i === 0, hotkey: m.hotkey ?? "",
+    path: m.path, label: m.label, user: !!m.user, hotkey: m.hotkey ?? "", section: m.section ?? "",
+    separatorBefore: i === 0 || (m.section ?? "") !== (macroFiles[i - 1].section ?? ""),
+    heading: (m.section ?? "") !== "" && (i === 0 || m.section !== macroFiles[i - 1].section) ? m.section : "",
     title: (m.title || m.path) + (m.user ? "\n" + ui.macroDeleteTip : ""),
   })),
 ];
@@ -2114,6 +2151,8 @@ function labelButtons() {
   renderUserButtons();
   const hooks = document.querySelector(".dax-hooksbutton");
   if (hooks) { hooks.textContent = ui.hooks; hooks.title = ui.hooksTip; }
+  const hotstringsButton = document.querySelector(".dax-hotstringsbutton");
+  if (hotstringsButton) { hotstringsButton.textContent = ui.hotstrings; hotstringsButton.title = ui.hotstringsTip; }
   const compareLabel = document.querySelector(".dax-comparegroup .dxr-glabel");
   if (compareLabel) compareLabel.textContent = ui.compareGroup;
   const compareButton = document.querySelector(".dax-comparebutton");
@@ -2200,6 +2239,7 @@ function addMacrosTab() {
     + '<button type="button" class="dax-recordbutton"></button>'
     + '<button type="button" class="dax-hotkeysbutton"></button>'
     + '<button type="button" class="dax-hooksbutton"></button>'
+    + '<button type="button" class="dax-hotstringsbutton"></button>'
     + '<button type="button" class="dax-palettetab"></button></div></div>'
     + '<div class="dxr-group dax-usergroup"><span class="dxr-glabel"></span><div class="dxr-row">'
     + '<span class="dax-userbuttons"></span><button type="button" class="dax-ribbonbuttons"></button></div></div>';
@@ -2213,6 +2253,9 @@ function addMacrosTab() {
   const hooksButton = panel.querySelector(".dax-hooksbutton");
   hooksButton.addEventListener("mousedown", (e) => e.preventDefault());
   hooksButton.addEventListener("click", () => post({ type: "hooksRequest" }));
+  const hotstringsButton = panel.querySelector(".dax-hotstringsbutton");
+  hotstringsButton.addEventListener("mousedown", (e) => e.preventDefault());
+  hotstringsButton.addEventListener("click", () => post({ type: "hotstringsRequest" }));
   const recordButton = panel.querySelector(".dax-recordbutton");
   recordButton.addEventListener("mousedown", (e) => e.preventDefault());
   recordButton.addEventListener("click", toggleRecording);
@@ -2253,7 +2296,12 @@ function addMacrosTab() {
       const sep = document.createElement("div");
       sep.className = "dxr-filesep";
       sep.setAttribute("role", "separator");
-      return [sep, item];
+      if (!m.heading) return [sep, item];
+      const head = document.createElement("div");
+      head.className = "dax-macrohead";
+      head.setAttribute("role", "presentation");
+      head.textContent = m.heading;
+      return [sep, head, item];
     }));
     const sep = document.createElement("div");
     sep.className = "dxr-filesep";
@@ -2695,7 +2743,7 @@ function paletteItems() {
     }
   }
   for (const m of macros())
-    add({ key: "m:" + (m.fn ?? m.path), name: m.label, where: ui.paletteMacro, description: m.title, keys: m.hotkey ?? "", on: false, off: false, run: () => runMacro(m) });
+    add({ key: "m:" + (m.fn ?? m.path), name: m.label, where: m.section ? `${ui.paletteMacro} / ${m.section}` : ui.paletteMacro, description: m.title, keys: m.hotkey ?? "", on: false, off: false, run: () => runMacro(m) });
   // Insert > Snippets: each snippet, then Save Selection and Manage.
   const snippetButton = root.querySelector(".dax-snippetbutton");
   const snippetWhere = (snippetButton && placeOf(snippetButton)) || ui.paletteSnippet;
@@ -2976,7 +3024,8 @@ host?.addEventListener("message", async (e) => {
       post({ type: "opened", ...r });
     } else if (m.type === "blank") {
       openInContinuousView();
-      try { ribbon.openBlank(m.name || "untitled.docx"); }
+      // (the host's blank, in the default font Settings gives, when it gives one)
+      try { if (m.b64) ribbon.open(fromB64(m.b64), m.name || "untitled.docx"); else ribbon.openBlank(m.name || "untitled.docx"); }
       finally { ribbon.loader.done(); }    // (an error must not leave the loading screen up)
       addAhkButton();
       applyView(savedView); caretAtStart(); relabel();
@@ -3127,6 +3176,7 @@ host?.addEventListener("message", async (e) => {
       post({ type: "log", text: "table picker: " + (await tablePickerChecks()) });
       post({ type: "log", text: "recording: " + (await recordingChecks()) });
       post({ type: "log", text: "hotkeys: " + (await hotkeyChecks()) });
+      post({ type: "log", text: "macro sections: " + (await macroSectionChecks()) });
       post({ type: "log", text: "paragraph dialog: " + (await paragraphDialogChecks()) });
       post({ type: "log", text: "lists: " + (await listChecks()) });
       post({ type: "log", text: "format painter: " + (await formatPainterChecks()) });

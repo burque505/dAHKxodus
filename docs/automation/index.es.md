@@ -80,6 +80,7 @@ En la pestaña **Macros**:
 - **Grabar macro** (Ctrl+Mayús+R) graba lo que usted escribe y los comandos que ejecuta como una macro nueva, cada línea una llamada a `Doc`: una macro grabada es también una buena manera de aprender las llamadas.
 - **Teclas de acceso…** da a una macro (o a un [fragmento](../guide/templates.md#snippets)) una tecla de acceso, activa mientras dAHKxodus es la ventana activa.
 - **Eventos…**: vea abajo.
+- **Hotstrings…**: vea [Hotstrings](#hotstrings).
 - **Botones de la cinta…** pone macros en la cinta como botones propios, en **Mis botones**.
 - **Paleta de comandos** (Ctrl+Mayús+P, o Alt+Q) encuentra cualquier comando, macro, estilo o documento reciente.
 
@@ -97,6 +98,35 @@ Las macros tienen nombres en inglés:
 - **PDF on save:** cada guardado hace también un PDF junto al documento. Es una macro del evento Saved: ejecútela para activarla o desactivarla.
 - **Selection to Title Case:** pone en mayúscula la inicial de cada palabra de la selección (o de la palabra del cursor), conservando su formato.
 - **Word goal tracker:** una ventanita siempre visible con el avance hacia una meta de palabras, al día mientras escribe.
+
+## Hotstrings { #hotstrings }
+
+**Macros > Hotstrings…** guarda abreviaturas que se convierten en otra cosa al escribirlas. Son los hotstrings propios de AutoHotkey, ejecutados por su AutoHotkey v2 en procesos propios, así que no se pierde nada de lo que AutoHotkey permite. Ninguno está activo hasta que usted lo active. Usted elige cada abreviatura; no se impone ningún prefijo.
+
+- **La lista.** Cada entrada es un hotstring real de AutoHotkey, que dAHKxodus escribe en un script (`Hotstrings list.ahk`) exactamente como lo escribiría usted a mano, así que no se retiene nada de lo que ofrece AutoHotkey. Elija una entrada para editarla debajo de la lista:
+    - **Abreviatura** y **Opciones**: cualquiera de las [opciones de hotstring](https://www.autohotkey.com/docs/v2/Hotstrings.htm#Options) de AutoHotkey, también `X`. Las casillas fijan las habituales (`*` al instante, `?` dentro de palabras, `C`, `B0`, `O`, `T`, `R`, `Z`, `X`); el cuadro admite el resto (`C1`, `Kn`, `Pn`, `S`, `SI`/`SP`/`SE`, `0` para desactivar una).
+    - **Tipo**: **Texto** es un reemplazo, enviado por AutoHotkey como lo envía: `{Enter}`, `{Tab}` y `^ ! + #` son teclas salvo que las opciones tengan `T` o `R`; los saltos de línea del cuadro se conservan. **Código** se ejecuta al escribirlo: un bloque de cualquier código (`Run`, `FileMove`, llamadas a `Doc` …), o con `X` una línea, una expresión o una llamada. **Tal cual** es código de AutoHotkey copiado en el script exactamente como usted lo escribe, para lo que una sola entrada no puede decir: varios hotstrings apilados sobre una función, sus propias opciones en cada uno, líneas `#HotIf`; el cuadro Abreviatura solo le da nombre en la lista. **Insertado literal** pone el texto exactamente como usted lo escribió: nada en él es tecla ni AutoHotkey, así que las etiquetas de plantilla (`{{ client.name }}`, `{%p for borrower in borrowers %}`), las comillas, `;` y `` ` `` no necesitan escape. En dAHKxodus el editor lo inserta de una vez (un solo deshacer), cada línea un párrafo; con **En todas partes** marcado, los demás programas lo reciben escrito tal como está. Sirve para bloques de texto fijo, como las cláusulas con etiquetas con que se arman plantillas. Las extensiones añaden tipos propios (dAHKxodus Pro: campos y plantillas del asunto).
+    - **En todas partes**: el hotstring funciona en cualquier programa; sin marcar, solo mientras una ventana de dAHKxodus está activa (no en sus cuadros de diálogo).
+    - **Probar** muestra lo que inserta una entrada de Texto o Insertado literal; **Comprobar** hace que AutoHotkey cargue toda la lista y dice lo que no puede, nombrando el hotstring. Aceptar comprueba igual antes de guardar nada.
+- **Su propio archivo.** **Editar mi archivo de hotstrings** abre `My hotstrings.ahk` (en `Hotstrings`, junto a settings.ini; se crea con ejemplos la primera vez). Es un script corriente de AutoHotkey v2: cualquier hotstring, con cualquier opción, `#HotIf`, teclas de acceso, temporizadores y código. Un hotstring ahí puede abrir Excel o un navegador, rotar registros o llamar a `Doc`. Marque **Ejecutar mi archivo de hotstrings con dAHKxodus** y se inicia con dAHKxodus, de nuevo al pulsar Aceptar, y termina con dAHKxodus. Un error en él lo informa AutoHotkey, y la lista sigue funcionando.
+
+```autohotkey
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#Include <Doc>
+:X:xlx::Run("excel.exe")                   ; en cualquier lugar
+::rotlogs:: {
+    FileMove(A_MyDocuments "\app.log", A_MyDocuments "\app " FormatTime(, "yyyy-MM-dd") ".log")
+}
+#HotIf WinActive("ahk_exe dAHKxodus.exe")  ; solo en dAHKxodus
+::firma:: {
+    Doc.Window := WinActive("A")
+    Doc.InsertText("Atentamente,`n")
+}
+#HotIf
+```
+
+Los scripts leen la lista con `Doc.Hotstrings()`; `Doc.ExpandHotstring(abreviatura)` da lo que inserta uno ahora.
 
 ## Macros de eventos { #event-hooks }
 

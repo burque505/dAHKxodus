@@ -2,6 +2,11 @@
 // as buttons on a ribbon tab (MainForm.AddCommand). The command palette (Alt+Q) lists them from there, scripts call them
 // as Doc calls, and a macro being recorded records them. What a command can do with the document is MainForm's
 // extension calls ("---- Extensions" in dAHKxodus.cs). Also mail merge data sources of their own (MainForm.AddMergeSource).
+// An extension hears that a window's document was saved, and where (MainForm.DocumentSaved), and can tell a window's
+// document from the next one it holds (MainForm.DocumentNumber). A folder of macros of its own, a section of the Macros
+// tab's list (Macros.AddFolder, dAHKxodus.cs),
+// a macro started by itself (MainForm.StartMacroAsync), such as one that stays running, and PDFs of documents it
+// made, written as a mail merge writes its own (MainForm.WritePdfsAsync).
 // Loaded by dAHKxodus.cs (#load).
 using System.Text.Json.Nodes;
 

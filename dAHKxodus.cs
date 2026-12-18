@@ -37,6 +37,7 @@
 #load "host\MacroDialog.cs"
 #load "host\Hooks.cs"
 #load "host\RibbonButtons.cs"
+#load "host\Hotstrings.cs"
 #load "host\Snippets.cs"
 #load "host\PrintPages.cs"
 #load "host\MarkupPdf.cs"
@@ -105,7 +106,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.15";
+    public const string Version = "0.0.12.16";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -214,7 +215,9 @@ class MainForm : Form {
         // (a measure run's copies go to a folder of its own, never among the user's)
         recovery = new Recovery(measureProcess ? Path.Combine(dir, "logs", "measure-recovery") : Recovery.DefaultFolder);
         // (a measure run's macro hotkeys are its own: one for the page's check, the user's untouched)
-        if (measureOut != "") MacroHotkeys.Override = new(StringComparer.OrdinalIgnoreCase) { ["Insert date.ahk"] = "Ctrl+Alt+J" };
+        if (measureOut != "") MacroHotkeys.Override = new(StringComparer.OrdinalIgnoreCase) { ["Insert date.ahk"] = "Ctrl+Alt+J", ["Moved.ahk"] = "Ctrl+Alt+Shift+M" };
+        // (and a macros folder of its own, as an extension adds one: sections, keys, Lib copies; never the user's)
+        if (measureOut != "" && firstWindow) MeasureMacroFolder();
         // (and its event hooks: none, until its check sets some)
         if (measureOut != "") EventHooks.Override = new(StringComparer.OrdinalIgnoreCase);
         // (and its ribbon button: one for the page's check)
@@ -282,6 +285,14 @@ class MainForm : Form {
             Call = async (w, args) => {
                 var text = args["text"]?.ToString() ?? "";
                 if (text == "refuse") throw new ExtensionCallError("refused", "measureExtensionCall: refused, as asked");
+                // (what the last save told extensions, file|file before|its document's number; this document's number)
+                if (text == "saved") return new JsonObject { ["text"] = measureSaved, ["values"] = w.DocumentNumber, ["bytes"] = false };
+                // (this document as a new one from its bytes, as an extension makes one: "new:" and its window's handle,
+                // or "this", or "none"; its number there)
+                if (text == "newDocument") {
+                    var target = await w.OpenNewDocumentAsync(await w.DocumentBytesAsync() ?? []);
+                    return new JsonObject { ["text"] = target == null ? "none" : target == w ? "this" : "new:" + (long)target.Handle, ["values"] = target?.DocumentNumber ?? -1, ["bytes"] = true };
+                }
                 // (an editor command run from an extension: its value; a refusal keeps the editor's code)
                 if (text == "editor") return new JsonObject { ["text"] = "editor:" + await w.EditorAsync("paragraphText"), ["values"] = 0, ["bytes"] = false };
                 if (text == "editorRefuse") await w.EditorAsync("insertRow", new JsonObject { ["where"] = "nowhere" });
@@ -289,6 +300,11 @@ class MainForm : Form {
                 return new JsonObject { ["text"] = text, ["values"] = (args["values"] as JsonObject)?.Count ?? -1, ["bytes"] = bytes is { Length: > 0 } };
             },
         });
+        // (an extension hearing saves: once for the program, as an extension subscribes once)
+        if (measureOut != "" && !measureSavedHeard) {
+            measureSavedHeard = true;
+            DocumentSaved += (w, path, before) => measureSaved = $"{Path.GetFileName(path)}|{Path.GetFileName(before)}|{w.DocumentNumber}";
+        }
         // (a merge data source of an extension's: Select Recipients lists it; its fallback only while the page asks,
         // "measureFallback", so other documents' merge checks see no data)
         if (measureOut != "") AddMergeSource(new("measureSource", "Measure source", w => [""],
@@ -549,7 +565,7 @@ class MainForm : Form {
         recordHeader = Lang.T("page.recordHeader"), recordMoved = Lang.T("page.recordMoved"), recordSkipped = Lang.T("page.recordSkipped"),
         macrosFolder = Lang.T("page.macrosFolder"), macroDeleteTip = Lang.T("page.macroDeleteTip"),
         hotkeys = Lang.T("page.hotkeys"), hotkeysTip = Lang.T("page.hotkeysTip"),
-        hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"),
+        hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"), hotstrings = Lang.T("page.hotstrings"), hotstringsTip = Lang.T("page.hotstringsTip"),
         myButtons = Lang.T("page.myButtons"), ribbonButtons = Lang.T("page.ribbonButtons"), ribbonButtonsTip = Lang.T("page.ribbonButtonsTip"),
         buttonMissing = Lang.T("page.buttonMissing"),
         theme = Lang.T("page.theme"), themeTip = Lang.T("page.themeTip"),
@@ -618,7 +634,10 @@ class MainForm : Form {
             } catch (Exception ex) { Log("settings at close: " + ex.Message); }
         }
         base.OnFormClosed(e);
-        if (Windows.Count == 0) Application.ExitThread();    // (the last window: the program ends)
+        if (Windows.Count == 0) {    // (the last window: the program ends, and the hotstrings with it)
+            Hotstrings.StopAll();
+            Application.ExitThread();
+        }
     }
 
     void SendRecent() {
@@ -771,31 +790,40 @@ class MainForm : Form {
         catch (Exception ex) { Log("merge folder: " + ex.Message); }
     }
 
-    // A PDF per row: a window of its own opens each merged document and writes its pages (the page's PDF export),
-    // then closes; this window's status bar counts.
+    // A PDF per row (WritePdfsAsync); this window's status bar counts.
     async Task WriteMergedPdfsAsync(List<(byte[] bytes, string path)> items, string folder) {
-        var w = OpenWindow("", this);
-        var done = 0;
-        try {
-            await w.firstDocument.Task;
-            foreach (var (merged, path) in items) {
-                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
-                File.WriteAllBytes(temp, merged);
-                MergedFiles.Add(temp);
-                if (!await w.WaitForDocument(() => w.OpenFile(temp, quiet: true, asNew: true))) { Log("merge pdf: could not open row " + (done + 1)); break; }
-                if (!await w.ExportPdfAsync(path, quiet: true)) { Log("merge pdf: FAILED " + path); break; }
-                done++;
-                SendStatus(Lang.T("mergeData.pdfProgress", done, items.Count));
-            }
-        } catch (Exception ex) {
-            Log("merge pdf failed: " + ex);
-        } finally {
-            if (!w.IsDisposed) { w.closeConfirmed = true; w.Close(); }
-        }
+        var done = await WritePdfsAsync(items, (n, all) => SendStatus(Lang.T("mergeData.pdfProgress", n, all)));
         Log($"merge: {done} of {items.Count} PDF(s) written to {folder}");
         SendStatus(Lang.T("mergeData.written", done, folder));
         if (done < items.Count) MessageBox.Show(this, Lang.T("mergeData.pdfStopped", done, items.Count), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (done > 0) OpenFolder(folder);
+    }
+
+    /// PDFs of .docx files' bytes, each written to its path as File > Export to PDF writes one without markup (the pages
+    /// as the page view shows them): a window of its own opens each document in turn and writes it, then closes (its
+    /// hooks' Closing not run). progress: after each one, how many are done and of how many. How many were written: they
+    /// stop at the first that can't be opened or written (the log says which). For a mail merge's PDFs, and extensions'.
+    public async Task<int> WritePdfsAsync(IReadOnlyList<(byte[] bytes, string path)> items, Action<int, int>? progress = null) {
+        if (items.Count == 0) return 0;
+        var w = OpenWindow("", this);
+        var done = 0;
+        try {
+            await w.firstDocument.Task;
+            foreach (var (bytes, path) in items) {
+                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+                File.WriteAllBytes(temp, bytes);
+                MergedFiles.Add(temp);
+                if (!await w.WaitForDocument(() => w.OpenFile(temp, quiet: true, asNew: true))) { Log("pdf: could not open " + Path.GetFileName(path)); break; }
+                if (!await w.ExportPdfAsync(Path.GetFullPath(path), quiet: true)) { Log("pdf: FAILED " + path); break; }
+                done++;
+                progress?.Invoke(done, items.Count);
+            }
+        } catch (Exception ex) {
+            Log("pdfs failed: " + ex);
+        } finally {
+            if (!w.IsDisposed) { w.closeConfirmed = true; w.Close(); }
+        }
+        return done;
     }
 
     // File > Mail Merge...: this document's fields filled, as a new untitled document (this one stays as it is).
@@ -991,6 +1019,25 @@ class MainForm : Form {
         Everywhere(w => w.SendExtensionCommands());
     }
 
+    /// Starts a macro (an .ahk file), as the Macros tab does: its own AutoHotkey process, its Doc calls going to this
+    /// window. Waits for dAHKxodus.ahk if it isn't ready yet (at most 20 s). Returns the process's id, or null when it
+    /// could not be started (logged). For a macro an extension starts itself, such as one that stays running.
+    public async Task<int?> StartMacroAsync(string path) {
+        for (var i = 0; i < 100 && Ahk == IntPtr.Zero; i++) await Task.Delay(200);
+        if (!File.Exists(path)) { Log("macro not started: no " + path); return null; }
+        var (ok, answer) = await AhkAsync(RunMacroTag, path);
+        if (ok && int.TryParse(answer, out var pid)) { Log($"macro started: {Path.GetFileName(path)} (process {pid})"); return pid; }
+        Log($"macro not started: {Path.GetFileName(path)}: {answer}");
+        return null;
+    }
+
+    /// The AutoHotkey that runs dAHKxodus.ahk and the macros (its A_AhkPath), or null when it hasn't answered.
+    public async Task<string?> AhkPathAsync() {
+        for (var i = 0; i < 100 && Ahk == IntPtr.Zero; i++) await Task.Delay(200);
+        var (ok, answer) = await AhkAsync(CallTag, "AhkPath\t");
+        return ok && File.Exists(answer) ? answer : null;
+    }
+
     // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
     void SendExtensionCommands() => Send(new { type = "extensionCommands", commands = ExtensionCommands.Select(c => new {
         name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group }).ToArray() });
@@ -998,6 +1045,8 @@ class MainForm : Form {
     // ---- Extensions' mail merge data sources (host\Extensions.cs ExtensionMergeSource)
 
     static bool measureFallback;    // (the measure run's source: its fallback on)
+    static bool measureSavedHeard;    // (the measure run listens to DocumentSaved: what the last save said)
+    static string measureSaved = "";
     // The sources extensions added (AddMergeSource), in the order added.
     static readonly List<ExtensionMergeSource> ExtensionMergeSources = new();
     internal static IReadOnlyList<ExtensionMergeSource> MergeSources => ExtensionMergeSources;
@@ -1091,9 +1140,37 @@ class MainForm : Form {
     /// That template's file (its full path; e.g. for files a template names by a path relative to its folder); "" for any
     /// other document.
     public string DocumentTemplatePath => current == "" ? templatePath : "";
+    /// A number for the document in this window now: another one each time another document comes into it (opened, a
+    /// new one, a mail merge's result, the blank one Close Document leaves). Saving keeps it, Save As too. An extension
+    /// that remembers something of a window's document can tell by it, later, whether that document is still the one.
+    public int DocumentNumber => documentNumber;
+    int documentNumber;
+    /// A window's document was saved (Save, Save As, a script's Doc.Save): the window, the file written, and the file
+    /// it had before ("" for a new document; another file after Save As). Raised on the window's UI thread once the file
+    /// is written; what a handler throws is logged, and the save stays done.
+    public static event Action<MainForm, string, string>? DocumentSaved;
     /// A new untitled document from a .docx's bytes: in a new window, or in this one if it holds only an untouched new
     /// document (as a mail merge's result).
     public void OpenNewDocument(byte[] bytes) => OpenMerged(bytes);
+    /// As OpenNewDocument, waiting until the document is in the editor: the window it is in (this one or a new one),
+    /// whose DocumentNumber is the new document's; null when it could not be opened.
+    public async Task<MainForm?> OpenNewDocumentAsync(byte[] bytes) {
+        var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+        File.WriteAllBytes(temp, bytes);
+        MergedFiles.Add(temp);
+        if (Untouched) {
+            var started = false;
+            var ok = await WaitForDocument(() => started = OpenFile(temp, asNew: true));
+            if (!started) StartBlank();    // (as New from Template: it couldn't even start)
+            return ok ? this : null;
+        }
+        var window = OpenWindow("", this, template: temp);
+        var ready = await Task.WhenAny(window.firstDocument.Task, Task.Delay(180_000));
+        return ready == window.firstDocument.Task && window.firstDocument.Task.Result && !window.IsDisposed ? window : null;
+    }
+    /// Opens a file as File > Open does: the window that has it already comes to the front; else it opens here if this
+    /// window holds only an untouched new document, and in a new window if not.
+    public void OpenDocument(string path) => OpenPath(path, editTemplate: true);
     /// This window's document replaced by a new untitled one from a .docx's bytes, as a script's Doc.Merge does (the
     /// script goes on with it): the user is asked first to save unsaved changes, as New asks. True once it is in the
     /// editor; false when the user kept the document.
@@ -1255,6 +1332,11 @@ class MainForm : Form {
         return true;
     }
 
+    // A blank document to the page: in the font and size Settings gives new documents, when it gives one (the engine's
+    // blank so changed); a measure run's always the engine's own.
+    void SendBlank() =>
+        Send(measureOut == "" && Templates.Blank() is { } bytes ? new { type = "blank", name = Untitled, b64 = Convert.ToBase64String(bytes) } : (object)new { type = "blank", name = Untitled });
+
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
         current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
@@ -1262,7 +1344,7 @@ class MainForm : Form {
         dirty = recovered = false;
         ClearRecovery();
         UpdateTitle();
-        Send(new { type = "blank", name = Untitled });
+        SendBlank();
     }
 
     /// <summary>A link the user Ctrl+clicked, as Word follows one: an absolute http, https or mailto address goes to the
@@ -1413,6 +1495,7 @@ class MainForm : Form {
 
     bool WriteDocument(byte[] bytes, bool saveAs, string? target = null) {
         var path = current;
+        var before = current;
         // A measure run never writes over the document it opened, nor asks where: its saves go beside its copy.
         if (target != null) path = target;
         else if (measureOut != "") path = Path.ChangeExtension(measureOut, ".host.docx");
@@ -1462,6 +1545,9 @@ class MainForm : Form {
         UpdateTitle();
         RaiseEvent("Saved", new JsonObject { ["path"] = current });
         ReportModified();
+        foreach (var handler in DocumentSaved?.GetInvocationList().Cast<Action<MainForm, string, string>>() ?? [])
+            try { handler(this, current, before); }
+            catch (Exception ex) { Log("extension: what heard the save failed: " + ex); }
         _ = RunHookAsync(HookEvent.Saved, current);
         return true;
     }
@@ -1580,7 +1666,7 @@ class MainForm : Form {
                     // (a start without a document: the template in Settings, if one is set; no NewDocument hook, as
                     // for the blank one)
                     else if (measureOut == "" && Templates.Default is { } template && OpenFile(template, quiet: true, asNew: true)) newRequested = false;
-                    else Send(new { type = "blank", name = Untitled });
+                    else SendBlank();
                     break;
                 case "opened":
                     if (newRequested) { newRequested = false; _ = RunHookAsync(HookEvent.NewDocument, ""); }
@@ -1630,7 +1716,7 @@ class MainForm : Form {
                     current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
-                    Send(new { type = "blank", name = Untitled });
+                    SendBlank();
                     break;
                 case "measured":
                     var bytes = Convert.FromBase64String(Str("b64"));
@@ -1757,6 +1843,9 @@ class MainForm : Form {
                 case "hooksRequest":    // the Macros tab's Event hooks...
                     BeginInvoke(ShowHooks);
                     break;
+                case "hotstringsRequest":    // the Macros tab's Hotstrings...
+                    BeginInvoke(ShowHotstrings);
+                    break;
                 case "headlineDefaults":    // the editor's own Headline Case lists, for a headline-case.txt not made yet
                     try {
                         if (!File.Exists(HeadlineListsPath)) {
@@ -1826,7 +1915,7 @@ class MainForm : Form {
                     CallAhk(CallTag, m.GetProperty("id").GetInt32(), Str("fn") + "\t" + Str("arg"));
                     break;
                 case "listMacros":    // the Macros tab's list is opening
-                    try { Macros.UpdateLib(Macros.UserFolder, dir); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    try { Macros.UpdateLibs(dir); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                     SendMacros();
                     break;
                 case "hotkeysRequest":    // the Macros tab's Hotkeys...: with the keys dAHKxodus itself uses (taken)
@@ -1865,7 +1954,7 @@ class MainForm : Form {
                 case "openMacrosFolder":
                     try {
                         Directory.CreateDirectory(Macros.UserFolder);
-                        Macros.UpdateLib(Macros.UserFolder, dir);
+                        Macros.UpdateLibs(dir);
                         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Macros.UserFolder}\"") { UseShellExecute = true });
                     } catch (Exception ex) { Log("macros folder: " + ex.Message); }
                     break;
@@ -2295,6 +2384,8 @@ class MainForm : Form {
         ("saveSnippet", "edit", "Keep the selection as a snippet called name (one of that name is replaced).", ["name"], "true once saved, false with nothing selected"),
         ("hooks", "hooks", "The event hooks: an array of {event, macro, on}, one per event (macro \"\": none).", [], "array"),
         ("setHook", "hooks", "Give an event (Started, Opened, NewDocument, BeforeSave, Saved, PdfExported, Closing) a macro to run: a file name in the macros folders, or a full path; \"\" takes it away.", ["event", "macro"], null),
+        ("hotstrings", "hooks", "The Hotstrings list (Macros > Hotstrings…): an array of {on, abbreviation, options, kind, inserts}. Your own file's hotstrings are not in it.", [], "array"),
+        ("expandHotstring", "hooks", "What a hotstring of the list inserts now (its kind makes the text: \"text\" as written, an extension's its own way); refused, saying why, when it can't.", ["abbreviation"], "the text"),
         ("setHookOn", "hooks", "Switch an event's hook on or off; its macro stays chosen.", ["event", "on"], null),
     ];
 
@@ -2547,6 +2638,14 @@ class MainForm : Form {
                     ["event"] = ev.ToString(), ["macro"] = hookList.GetValueOrDefault(ev.ToString()) ?? "", ["on"] = !hooksOff.Contains(ev.ToString()),
                 }).ToArray()));
             case "setHook":
+            case "hotstrings":
+                return Ok(JsonSerializer.SerializeToNode(Hotstrings.All().Select(h => new { on = h.On, abbreviation = h.Abbreviation, options = h.Options, kind = h.Kind, inserts = h.Inserts })));
+            case "expandHotstring": {
+                var abbr = Arg("abbreviation");
+                var h = Hotstrings.All().FirstOrDefault(x => x.Abbreviation == abbr) ?? throw new ScriptError("bad_arguments", $"{name}: there is no hotstring \"{abbr}\"");
+                var (text, why) = Hotstrings.Expand(h);
+                return text != null ? Ok(text) : throw new ScriptError("refused", why ?? "");
+            }
             case "setHookOn":
                 if (!EventHooks.TryParse(Arg("event"), out var hookEvent))
                     throw new ScriptError("bad_arguments", $"{name}: there is no event \"{Arg("event")}\" (events: {string.Join(", ", Enum.GetNames<HookEvent>())})");
@@ -2618,13 +2717,18 @@ class MainForm : Form {
     readonly TaskCompletionSource<bool> firstDocument = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     void DocumentReady(bool ok) {
+        documentNumber++;    // (first: what waits for the document may go on inside TrySetResult, and read it)
         documentWait?.TrySetResult(ok);
         documentWait = null;
         RaiseEvent("Opened", new JsonObject { ["path"] = current, ["fileName"] = DocName });
         ReportModified();
         if (!ok) return;
         // The hooks: Started once, when the first document is in; Opened for each document opened from a file.
-        if (!startedHookRun && firstWindow) { startedHookRun = true; _ = RunHookAsync(HookEvent.Started, current); }
+        if (!startedHookRun && firstWindow) {
+            startedHookRun = true;
+            _ = RunHookAsync(HookEvent.Started, current);
+            if (measureOut == "") _ = Hotstrings.RestartAsync(this, dir);    // (the list's script and the user's own file, when on)
+        }
         firstDocument.TrySetResult(ok);
         if (current != "" && !newRequested) _ = RunHookAsync(HookEvent.Opened, current);
     }
@@ -2754,6 +2858,23 @@ class MainForm : Form {
     }
 
     // The Macros tab's Event hooks...: a macro for each event; OK keeps them.
+    // The Macros tab's Hotstrings...: the list and the user's own file; OK keeps them and starts the scripts again.
+    void ShowHotstrings() {
+        if (asking || measureOut != "") return;
+        asking = true;
+        try {
+            using var dlg = new HotstringsDialog(Hotstrings.All(), Hotstrings.OwnFileOn, dir);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            Hotstrings.Save(dlg.Result);
+            Hotstrings.OwnFileOn = dlg.OwnFileResult;
+            Log($"hotstrings saved ({dlg.Result.Count}, {dlg.Result.Count(h => h.On)} on; own file {(dlg.OwnFileResult ? "on" : "off")})");
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            MessageBox.Show(this, Lang.T("macro.saveFailed", ex.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        } finally { asking = false; }
+        _ = Hotstrings.RestartAsync(this, dir);
+    }
+
     void ShowHooks() {
         if (asking || measureOut != "") return;
         asking = true;
@@ -2832,7 +2953,7 @@ class MainForm : Form {
         if (web.CoreWebView2 == null) return;
         var entries = Macros.List(dir);
         var buttons = RibbonButtons.All().Select(b => {
-            var m = entries.LastOrDefault(x => string.Equals(Path.GetFileName(x.path), b.Macro, StringComparison.OrdinalIgnoreCase));
+            var m = Macros.Find(b.Macro, dir, entries);
             return new { label = b.Label, macro = b.Macro, path = m?.path ?? "", title = m?.title ?? "", hotkey = m?.hotkey ?? "" };
         }).ToArray();
         Send(new { type = "macros", entries, buttons });
@@ -2937,7 +3058,7 @@ class MainForm : Form {
         if (asking || measureOut != "") return;
         asking = true;
         try {
-            var files = Macros.List(dir).Select(x => Path.GetFileName(x.path)).Distinct(StringComparer.OrdinalIgnoreCase)
+            var files = Macros.List(dir).Select(x => x.key).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase).ToList();
             using var dlg = new RibbonButtonsDialog(files, RibbonButtons.All());
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -2953,7 +3074,8 @@ class MainForm : Form {
         asking = true;
         try {
             // (the macros, then the snippets: one list, so a hotkey is never both a macro's and a snippet's)
-            var macros = Macros.List(dir).Select(x => (Path.GetFileName(x.path), x.label, Lang.T(x.user ? "hotkeys.mine" : "hotkeys.program"))).ToList();
+            var macros = Macros.List(dir).GroupBy(x => x.key, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(x => x.user ? 0 : 1).First())
+                .Select(x => (x.key, Macros.Shown(x), Lang.T(x.user ? "hotkeys.mine" : "hotkeys.program"))).ToList();
             var snippets = Snippets.List().Select(x => (Snippets.HotkeyPrefix + x.File, x.Name, Lang.T("hotkeys.snippet"))).ToList();
             var all = MacroHotkeys.All();
             foreach (var (file, keys) in Snippets.Hotkeys()) all[Snippets.HotkeyPrefix + file] = keys;
@@ -2975,8 +3097,8 @@ class MainForm : Form {
     void DeleteMacro(string path) {
         if (asking) return;
         var name = Path.GetFileNameWithoutExtension(path);
-        var mine = Macros.List(dir).Any(m => m.user && string.Equals(m.path, path, StringComparison.OrdinalIgnoreCase));
-        if (!mine) { SendStatus(Lang.T("macro.notYours", name)); return; }
+        var entry = Macros.List(dir).FirstOrDefault(m => m.user && string.Equals(m.path, path, StringComparison.OrdinalIgnoreCase));
+        if (entry == null) { SendStatus(Lang.T("macro.notYours", name)); return; }
         asking = true;
         try {
             if (MessageBox.Show(this, Lang.T("macro.deleteAsk", name), "dAHKxodus", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -2989,11 +3111,160 @@ class MainForm : Form {
             }
         } finally { asking = false; }
         Log("macro deleted: " + Path.GetFileName(path));
-        // (its hotkey goes too, unless a macro of the same name is left in the program's folder)
-        if (!Macros.List(dir).Any(x => string.Equals(Path.GetFileName(x.path), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)))
-            MacroHotkeys.Set(Path.GetFileName(path), "");
+        // (its hotkey goes too, unless a macro of the same key is left in the program's folder)
+        if (!Macros.List(dir).Any(x => string.Equals(x.key, entry.key, StringComparison.OrdinalIgnoreCase)))
+            MacroHotkeys.Set(entry.key, "");
         SendStatus(Lang.T("macro.deleted", name));
         Everywhere(w => w.SendMacros());
+    }
+
+    // (Measure runs) Macro subfolders: logs\measure-macros added as an extension's folder ("Measure"), its subfolder Sub
+    // a section "Measure / Sub" with Insert date.ahk (the program's name: kept apart, the hotkey the program's) and
+    // Moved.ahk (its hotkey kept by the bare name "Moved.ahk", as before a move; it types a line through `#Include <Doc>`,
+    // the Lib copy UpdateLibs keeps in Sub). The page checks the list and runs Moved; here, the keys and the copies.
+    void MeasureMacroFolder() {
+        var root = Path.Combine(dir, "logs", "measure-macros");
+        var checks = new List<string>();
+        try {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            var sub = Path.Combine(root, "Sub");
+            Directory.CreateDirectory(sub);
+            Macros.Save(Path.Combine(sub, "Insert date.ahk"), "#Requires AutoHotkey v2.0\n#Include <Doc>\n; The measure run's: the program's name, in a section.\nDoc.InsertText(\"section date\")\n", dir);
+            Macros.Save(Path.Combine(sub, "Moved.ahk"), "#Requires AutoHotkey v2.0\n#Include <Doc>\n; The measure run's: a macro in a section.\nDoc.InsertText(\"moved macro ran\")\n", dir);
+            Directory.Delete(Path.Combine(sub, "Lib"), true);    // (UpdateLibs must make it again)
+            Macros.AddFolder(root, "Measure");
+            Macros.UpdateLibs(dir, root);
+            checks.Add($"lib copies {(File.Exists(Path.Combine(root, "Lib", "Doc.ahk")) && File.Exists(Path.Combine(sub, "Lib", "Doc.ahk")) ? "ok" : "FAILED")}");
+            var entries = Macros.List(dir);
+            var moved = entries.FirstOrDefault(e => e.label == "Moved");
+            checks.Add($"key {(moved?.key == "Measure\\Sub\\Moved.ahk" && moved.section == "Measure / Sub" ? "ok" : $"FAILED ({moved?.key} | {moved?.section})")}");
+            checks.Add($"no Lib section {(!entries.Any(e => e.section.Contains("Lib")) ? "ok" : "FAILED")}");
+            checks.Add($"bare name finds it {(Macros.Find("Moved.ahk", dir, entries)?.path == moved?.path ? "ok" : "FAILED")}");
+            checks.Add($"full key finds it {(Macros.Find(moved?.key ?? "", dir, entries)?.path == moved?.path ? "ok" : "FAILED")}");
+            var date = Macros.Find("Insert date.ahk", dir, entries);
+            checks.Add($"same name kept apart {(date != null && date.section == "" && entries.Count(e => e.label == "Insert date") == 2 ? "ok" : "FAILED")}");
+            checks.Add($"hook path {(EventHooks.PathOf("Moved.ahk", dir) == moved?.path ? "ok" : "FAILED")}");
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { checks.Add("FAILED (" + ex.Message + ")"); }
+        Log("measure: macro folders: " + string.Join(", ", checks));
+        _ = MeasureStartMacro(root);
+        MeasureHotstrings();
+        MeasureBlankFont();
+        _ = MeasureWritePdfs();
+        MeasureFilePattern();
+    }
+
+    // (Measure runs) Mail merge's File names box: its example, its tip, the ▾ menu of the data's columns and the row's
+    // number, put in where the cursor is; the names a pattern makes.
+    void MeasureFilePattern() {
+        try {
+            using var dlg = new MergeDialog("Measure pattern.docx", new List<MergeFieldInfo>(), "Measure pattern");
+            dlg.UseData(new MergeTable { Name = "m", Columns = new() { "Last Name", "City" }, Rows = new() { new[] { "Smith", "Taos" } } });
+            var menu = dlg.PatternMenu();
+            var items = menu.Items.OfType<ToolStripMenuItem>().Select(i => i.Text).ToList();
+            dlg.PatternBox.Text = " letter";
+            dlg.PatternBox.SelectionStart = 0;
+            ((ToolStripMenuItem)menu.Items[0]).PerformClick();
+            menu.Dispose();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var row = new Dictionary<string, string> { ["Last Name"] = "Smith", ["City"] = "Taos" };
+            string name = Path.GetFileName(MergedFileName(Path.GetTempPath(), dlg.FilePattern, "T", row, 3, ".pdf", used));
+            bool ok = items.SequenceEqual(new[] { "Last Name", "City", Lang.T("mergeData.patternNumber") }) && dlg.FilePattern == "{Last Name} letter"
+                && dlg.PatternBox.PlaceholderText != "" && dlg.Tips.GetToolTip(dlg.PatternBox).Contains("{Column}") && dlg.Tips.GetToolTip(dlg.PatternBox).Contains("Measure pattern 1")
+                && name == "Smith letter.pdf";
+            Log($"measure: file pattern {(ok ? "ok" : $"FAILED ({string.Join("|", items)} / {dlg.FilePattern} / {name} / {dlg.Tips.GetToolTip(dlg.PatternBox)})")}");
+        } catch (Exception ex) { Log("measure: file pattern FAILED (" + ex.Message + ")"); }
+    }
+
+    // (Measure runs) PDFs of documents' bytes (WritePdfsAsync, as an extension or a mail merge asks): each written, counted.
+    async Task MeasureWritePdfs() {
+        var folder = Path.Combine(dir, "logs", "measure-pdfs");
+        try {
+            Directory.CreateDirectory(folder);
+            foreach (var old in Directory.GetFiles(folder, "*.pdf")) File.Delete(old);
+            var blank = Templates.Blank("Times New Roman", 12);
+            var items = new List<(byte[], string)> { (blank, Path.Combine(folder, "one.pdf")), (blank, Path.Combine(folder, "two.pdf")) };
+            var counted = new List<int>();
+            var done = await WritePdfsAsync(items, (n, all) => counted.Add(n * 10 + all));
+            bool Pdf(string name) => File.Exists(Path.Combine(folder, name)) && File.ReadAllBytes(Path.Combine(folder, name)) is [0x25, 0x50, 0x44, 0x46, ..];
+            Log($"measure: write pdfs {(done == 2 && Pdf("one.pdf") && Pdf("two.pdf") && string.Join(",", counted) == "12,22" && await WritePdfsAsync(new List<(byte[], string)>()) == 0 ? "ok" : $"FAILED ({done}, {string.Join(",", counted)})")}");
+        } catch (Exception ex) { Log("measure: write pdfs FAILED (" + ex.Message + ")"); }
+    }
+
+    // (Measure runs) A blank document in the font and size Settings gives new documents: its defaults carry them.
+    void MeasureBlankFont() {
+        try {
+            using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(Templates.Blank("Times New Roman", 12.5)), false);
+            var rpr = doc.MainDocumentPart!.StyleDefinitionsPart!.Styles!.DocDefaults!.RunPropertiesDefault!.RunPropertiesBaseStyle!;
+            bool ok = rpr.RunFonts?.Ascii?.Value == "Times New Roman" && rpr.RunFonts.HighAnsi?.Value == "Times New Roman" && rpr.FontSize?.Val?.Value == "25"
+                && Templates.FontSize("10.5") == 10.5 && Templates.FontSize("10.3") == null && Templates.FontSize("abc") == null && Templates.FontSize("") == null;
+            Log($"measure: blank font {(ok ? "ok" : "FAILED")}");
+        } catch (Exception ex) { Log("measure: blank font FAILED (" + ex.Message + ")"); }
+    }
+
+    // (Measure runs) The Hotstrings list: what OK refuses, what a hotstring inserts, an extension's kind, the Doc calls'
+    // list (a list of the run's own, never the user's).
+    void MeasureHotstrings() {
+        var checks = new List<string>();
+        try {
+            Hotstrings.Override = new();
+            Hotstrings.AddKind(new("measureUpper", "Upper", h => h.Inserts == "none" ? (null, "nothing to make") : (h.Inserts.ToUpperInvariant(), null)) {
+                Check = text => text.Contains('{') ? "no braces" : null,
+            });
+            Hotstring H(string a, string o = "", string k = "text", string i = "x", bool on = true) => new(on, a, o, k, i);
+            int Count(params Hotstring[] list) => Hotstrings.Problems(list.ToList()).Count;
+            checks.Add($"good options {(Count(H("a", "*"), H("b", "*?C B0"), H("c", "O Z K10 P2 SE T"), H("d", "C1 R0"), H("e", "S S0 b o")) == 0 ? "ok" : "FAILED")}");
+            checks.Add($"bad options {(Count(H("a", "*1")) == 1 && Count(H("b", "Q")) == 1 && Count(H("c", ":")) == 1 ? "ok" : "FAILED")}");
+            checks.Add($"abbreviations {(Count(H("")) == 1 && Count(H("a"), H("a")) == 1 && Count(H("a\tb")) == 1 && Count(H(new string('a', 41))) == 1 && Count(H("ab", i: " ")) == 1 ? "ok" : "FAILED")}");
+            checks.Add($"kinds {(Count(H("a", k: "measureUpper", i: "{x}")) == 1 && Count(H("a", k: "noSuchKind")) == 1 && Count(H("a", k: "measureUpper")) == 0 ? "ok" : "FAILED")}");
+            checks.Add($"expand {(Hotstrings.Expand(H("a", i: "Dear Sir")).Text == "Dear Sir" && Hotstrings.Expand(H("a", k: "measureUpper", i: "abc")).Text == "ABC"
+                && Hotstrings.Expand(H("a", k: "measureUpper", i: "none")).Why == "nothing to make" && Hotstrings.Expand(H("a", k: "noSuchKind")).Text == null ? "ok" : "FAILED")}");
+            Hotstrings.Save(new() { H("tst", "*", i: "Test text"), H("off", on: false) });
+            checks.Add($"saved {(Hotstrings.All().Count == 2 && Hotstrings.All()[0].Options == "*" ? "ok" : "FAILED")}");
+            var script = Hotstrings.Build(new() {
+                H("t;x", "* C", i: "Dear Sir,`{Enter}"), H("c", "", "code", "Run(\"x\")\nMsgBox()", on: true) with { Everywhere = true },
+                H("x", "X", "code", "MsgBox()"), H("u", "O", "measureUpper", "abc"), H("off", on: false) }, out var spans);
+            checks.Add($"script {(script.Contains(":*C:t`;x::Dear Sir,``{Enter}") && script.Contains(":X:x::MsgBox()") && script.Contains("DaxExpand(\"u\", true)")
+                && script.IndexOf("::c:: {") > 0 && script.IndexOf("::c:: {") < script.IndexOf("#HotIf DaxWindow()") && script.Contains("    Run(\"x\")") && !script.Contains(":off:") && spans.Count == 4 ? "ok" : "FAILED")}");
+            checks.Add($"options ticked {(Hotstrings.WithOption("*?", "C", true) == "* ? C" && Hotstrings.HasOption("C1", "C") == false && Hotstrings.HasOption("* *0", "*") == false
+                && Hotstrings.WithOption("B0 O", "B0", false) == "O" ? "ok" : "FAILED")}");
+            // inserted as is: one quoted string, nothing in it AutoHotkey's (braces, quotes, ; and ` kept), O given
+            var tags = "Made on {{ etime }}, by: \"x\";\n{%p for b in borrowers %}`{Enter}";
+            var literal = Hotstrings.Build(new() { H("pn", "O", "literal", tags) with { Everywhere = true } }, out _);
+            checks.Add($"as is {(literal.Contains(":O:pn:: {") && literal.Contains("DaxInsert(\"Made on {{ etime }}, by: `\"x`\"`;`n{%p for b in borrowers %}``{Enter}\", true)")
+                && !literal.Contains("#HotIf DaxWindow()") && Hotstrings.Expand(H("pn", k: "literal", i: tags)).Text == tags
+                && Count(H("pn", "X", "literal", "x")) == 1 && Count(H("pn", "", "literal", tags)) == 0 ? "ok" : "FAILED")}");
+            checks.Add($"x needs code {(Count(H("a", "X")) == 1 && Count(H("a", "X", "code", "a\nb")) == 1 && Count(H("a", "X", "code", "MsgBox()")) == 0 ? "ok" : "FAILED")}");
+        } catch (Exception ex) { checks.Add("FAILED (" + ex.Message + ")"); }
+        Log("measure: hotstrings: " + string.Join(", ", checks));
+        _ = MeasureHotstringsLoad();
+        // (the list stays the run's: tests\doc-check.ahk reads it through Doc.Hotstrings and Doc.ExpandHotstring)
+    }
+
+    // (Measure runs) An extension starts a macro itself (StartMacroAsync): one that ends at once, its process id back.
+    async Task MeasureStartMacro(string root) {
+        var path = Path.Combine(root, "Starts.ahk");
+        try { Macros.Save(path, "#Requires AutoHotkey v2.0\n; The measure run's: started by StartMacroAsync, ends at once.\nExitApp\n", dir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log("measure: start macro FAILED (" + ex.Message + ")"); return; }
+        var pid = await StartMacroAsync(path);
+        var none = await StartMacroAsync(Path.Combine(root, "No such macro.ahk"));
+        Log($"measure: start macro {(pid > 0 && none == null ? "ok" : $"FAILED ({pid}, {none})")}");
+    }
+
+    // (Measure runs) AutoHotkey itself loads a list of every kind (/validate), and names the one it can't load.
+    async Task MeasureHotstringsLoad() {
+        Hotstrings.AhkPath = await AhkPathAsync();
+        Hotstring H(string a, string o, string k, string i) => new(true, a, o, k, i);
+        var good = new List<Hotstring> {
+            H("t;x", "* C", "text", "Dear Sir,`{Enter} 50% {{} "), H("blk", "?", "code", "Run(\"notepad.exe\")\nMsgBox(\"x\")") with { Everywhere = true },
+            H("one", "X", "code", "MsgBox(\"y\")"), H("u", "O", "measureUpper", "abc"), H("{", "B0 T", "text", "{"),
+            H("pn", "", "literal", "This Note (the \"Agreement\") ; 50% `n {{ etime }},\n{%p for borrower in borrowers -%}\n{{ loop.index }}\n{%p endfor %}") with { Everywhere = true },
+            // (AutoHotkey's own example of stacked hotstrings on one function, as written)
+            H("btw cases", "", "script", ":C:BTW::\n:C:Btw::\n: :btw::\n    case_conform_btw(hs)\n    {\n        if (hs == \":C:BTW\")\n            Send \"BY THE WAY\"\n        else if (hs == \":C:Btw\")\n            Send \"By the way\"\n        else\n            Send \"by the way\"\n    }") with { Everywhere = true },
+        };
+        var bad = good.Append(H("oops", "", "code", "MsgBox(\"unclosed")).ToList();
+        var goodSaid = await Task.Run(() => Hotstrings.Validate(good, dir));
+        var badSaid = await Task.Run(() => Hotstrings.Validate(bad, dir));
+        Log($"measure: hotstrings load {(goodSaid == null && badSaid != null && badSaid.Contains("\"oops\"") ? "ok" : $"FAILED ({goodSaid} / {badSaid})")}");
     }
 
     // (Measure runs) The recording goes to logs\measure-recorded.ahk, no dialog; measureRunRecorded replays it.
@@ -3020,22 +3291,78 @@ class MainForm : Form {
     }
 }
 
-// The Macros tab's list: the .ahk files in the program's macros folder and in the user's (Macros beside
-// settings.ini), each with its first comment line as its tip.
+// The Macros tab's list: the .ahk files in the program's macros folder, in the user's (Macros beside settings.ini) and in
+// the folders extensions add (Macros.AddFolder), each with its first comment line as its tip. A subfolder (one level;
+// Lib never) is a section of the list: a heading, its macros under it; a folder of one name in the program's and the
+// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Loans"). A macro is known by
+// its key, its path below its folder ("Insert date.ahk", "Loans\Report.ahk"; an extension's "Extras\Loans\Loan check.ahk"),
+// which hotkeys, event hooks and ribbon buttons keep; a bare name kept before still finds a macro moved into a subfolder.
 static class Macros {
     /// user: one of the user's own (their Macros folder), which they may delete from the list. hotkey: its keys, or "".
-    public record Entry(string path, string label, string title, bool user, string hotkey);
+    /// key: what settings keep it by. section: the heading it is listed under ("": none, at the top).
+    public record Entry(string path, string label, string title, bool user, string hotkey, string key, string section);
+
+    // The folders extensions added: (folder, section), in the order added.
+    static readonly List<(string Folder, string Section)> extra = new();
+
+    /// An extension's macros folder, listed after the program's and the user's as a section of its own (section: its
+    /// heading, as "Extras"; its subfolders' "Extras / Loans"). Its macros start with `#Include` of Doc.ahk by a path of their
+    /// own (the program's macros: "..\Doc.ahk"). Call it from DaxExtensions.Starting or Started; again changes nothing.
+    public static void AddFolder(string folder, string section) {
+        folder = Path.GetFullPath(folder);
+        lock (extra) if (!extra.Any(x => string.Equals(x.Folder, folder, StringComparison.OrdinalIgnoreCase))) extra.Add((folder, section.Trim()));
+    }
 
     public static List<Entry> List(string programFolder) {
         var list = new List<Entry>();
         var hotkeys = MacroHotkeys.All();
-        foreach (var (folder, user) in new[] { (Path.Combine(programFolder, "macros"), false), (UserFolder, true) }) {
+        (string, bool, string)[] roots;
+        lock (extra) roots = new[] { (Path.Combine(programFolder, "macros"), false, ""), (UserFolder, true, "") }
+            .Concat(extra.Select(x => (x.Folder, false, x.Section))).ToArray();
+        var topLevel = new List<Entry>();
+        var sections = new List<Entry>();
+        foreach (var (folder, user, own) in roots) {
             if (!Directory.Exists(folder)) continue;
+            string Key(string file) => (own != "" ? own + "\\" : "") + Path.GetRelativePath(folder, file);
+            Entry Make(string file, string section) {
+                var key = Key(file);
+                var keys = hotkeys.GetValueOrDefault(key)
+                    ?? (key.Contains('\\') ? hotkeys.GetValueOrDefault(Path.GetFileName(file)) : null) ?? "";    // (a bare name, kept before it moved)
+                return new Entry(file, Path.GetFileNameWithoutExtension(file), Tip(file), user, keys, key, section);
+            }
             foreach (var file in Directory.EnumerateFiles(folder, "*.ahk").Order(StringComparer.OrdinalIgnoreCase))
-                list.Add(new Entry(file, Path.GetFileNameWithoutExtension(file), Tip(file), user, hotkeys.GetValueOrDefault(Path.GetFileName(file)) ?? ""));
+                (own == "" ? topLevel : sections).Add(Make(file, own));
+            foreach (var sub in SubFolders(folder))
+                foreach (var file in Directory.EnumerateFiles(sub, "*.ahk").Order(StringComparer.OrdinalIgnoreCase))
+                    sections.Add(Make(file, (own != "" ? own + " / " : "") + Path.GetFileName(sub)));
         }
+        // (a bare name's hotkey goes to one macro only: the top level's, if one has that name)
+        var bare = topLevel.Select(e => e.key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        sections = sections.Select(e => e.hotkey != "" && !hotkeys.ContainsKey(e.key) && bare.Contains(Path.GetFileName(e.path)) ? e with { hotkey = "" } : e).ToList();
+        // (the program's and the user's sections by name, then the extensions', each in the order added)
+        var order = roots.Select(r => r.Item3).ToList();
+        list.AddRange(topLevel);
+        list.AddRange(sections.OrderBy(e => order.IndexOf(e.section.Split(" / ")[0]) is var i && i > 0 ? i : 0)
+            .ThenBy(e => e.section, StringComparer.OrdinalIgnoreCase));    // (stable: each section's own order kept)
         return list;
     }
+
+    // A folder's subfolders listed as sections: one level, Lib (Doc.ahk's copy) and hidden ones never.
+    static IEnumerable<string> SubFolders(string folder) =>
+        Directory.EnumerateDirectories(folder).Where(d => !Path.GetFileName(d).Equals("Lib", StringComparison.OrdinalIgnoreCase)
+            && !new DirectoryInfo(d).Attributes.HasFlag(FileAttributes.Hidden)).Order(StringComparer.OrdinalIgnoreCase);
+
+    /// The macro a key names (as hotkeys, hooks and ribbon buttons keep it): the user's before the program's, then the
+    /// extensions'; a bare name ("Report.ahk") kept before the macro moved into a subfolder still finds it. Null: none.
+    public static Entry? Find(string key, string programFolder, List<Entry>? entries = null) {
+        entries ??= List(programFolder);
+        Entry? Best(IEnumerable<Entry> found) => found.OrderBy(e => e.user ? 0 : 1).FirstOrDefault();
+        return Best(entries.Where(e => string.Equals(e.key, key, StringComparison.OrdinalIgnoreCase)))
+            ?? (key.Contains('\\') ? null : Best(entries.Where(e => string.Equals(Path.GetFileName(e.path), key, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Loans / Report".
+    public static string Shown(Entry e) => e.section == "" ? e.label : e.section + " / " + e.label;
 
     /// The user's own macros: recorded ones are saved here (Macros beside settings.ini).
     public static string UserFolder => Path.Combine(AppFolders.Roaming, "Macros");
@@ -3055,6 +3382,14 @@ static class Macros {
         Directory.CreateDirectory(folder);
         UpdateLib(folder, programFolder);
         File.WriteAllText(path, script.Replace("\r\n", "\n").Replace("\n", "\r\n"), new System.Text.UTF8Encoding(false));
+    }
+
+    /// Keeps Lib\Doc.ahk current in the user's Macros folder and in each of its subfolders (`#Include <Doc>` looks only in
+    /// the script's own Lib).
+    public static void UpdateLibs(string programFolder, string? folder = null) {
+        folder ??= UserFolder;
+        UpdateLib(folder, programFolder);
+        if (Directory.Exists(folder)) foreach (var sub in SubFolders(folder)) UpdateLib(sub, programFolder);
     }
 
     /// Keeps <folder>\Lib\Doc.ahk the same as the program's Doc.ahk (a newer dAHKxodus may have changed it).

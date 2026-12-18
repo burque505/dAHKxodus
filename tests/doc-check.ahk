@@ -59,10 +59,16 @@ try {
         r := {text: e.Message}
     Check("extension runs an editor command", SubStr(r.text, 1, 7) = "editor:", r.text)
     Check("extension's editor command refused", ErrorCode(() => Doc.MeasureExtensionCall("editorRefuse")) = "bad_arguments")
+    ; the Hotstrings list (the measure run's own: "tst" on, "off" off)
+    hs := Doc.Hotstrings()
+    Check("hotstrings list", hs.Length = 2 && hs[1].abbreviation == "tst" && hs[1].options == "*" && hs[1].on && !hs[2].on && hs[1].kind == "text")
+    Check("hotstring expands", Doc.ExpandHotstring("tst") == "Test text")
+    Check("no such hotstring", ErrorCode(() => Doc.ExpandHotstring("nope")) = "bad_arguments")
     for name in ["Opened", "Saved", "Modified", "TextChanged", "Command"]
         Doc.On(name, Seen)
 
     Check("new", Doc.New() = true && Doc.Path = "" && Doc.Text = "")
+    newNumber := Doc.MeasureExtensionCall("saved").values    ; (the new document's number, for extensions)
     Doc.InsertText("Hello from Doc.ahk`nSecond line, ñ € 😀")
     Check("insertText and text", Doc.Text == "Hello from Doc.ahk`nSecond line, ñ € 😀", Doc.Text)
     Check("find", Doc.Find("Doc.ahk") = 1 && Doc.SelectedText == "Doc.ahk", Doc.SelectedText)
@@ -132,7 +138,22 @@ try {
     path := A_ScriptDir "\..\logs\measure-doc.docx"
     try FileDelete(path)
     Check("save", Doc.Save(path) = true && FileExist(path) && Doc.Path = Doc_FullPath(path) && Doc.Modified = false, Doc.Path)
+    ; (an extension hears the save: the file, none before it, the same document's number, which saving keeps)
+    r := Doc.MeasureExtensionCall("saved")
+    Check("extension hears the save", r.text = "measure-doc.docx||" newNumber && r.values = newNumber, r.text " " r.values " (" newNumber ")")
     Check("open", Doc.Open(path) = true && InStr(Doc.Text, "Hello from Doc.ahk") = 1 && Doc.Name = "measure-doc.docx", Doc.Name)
+    openNumber := Doc.MeasureExtensionCall("saved").values
+    Check("another document, another number", openNumber > newNumber, openNumber " " newNumber)
+    ; (Save As: the file it had before; then back, as the checks below expect)
+    path2 := A_ScriptDir "\..\logs\measure-doc-2.docx"
+    try FileDelete(path2)
+    Doc.Save(path2)
+    r := Doc.MeasureExtensionCall("saved")
+    Doc.Save(path)
+    r2 := Doc.MeasureExtensionCall("saved")
+    try FileDelete(path2)
+    Check("extension hears Save As", r.text = "measure-doc-2.docx|measure-doc.docx|" openNumber
+        && r2.text = "measure-doc.docx|measure-doc-2.docx|" openNumber && r2.values = openNumber && Doc.Path = Doc_FullPath(path), r.text " / " r2.text)
     ; Review > Compare from a script: the document as saved against itself (no differences, no window), then with a
     ; sentence typed and not saved (this document, as it is now, against its file: one insertion at least, in a new
     ; window whose document has the tracked change).
@@ -183,6 +204,18 @@ try {
     Doc.Window := first
     Sleep(1000)
     Check("closeWindow", !WinExist("ahk_id " second) && WinExist("ahk_id " first) && Doc.Name = "measure-doc.docx")
+    ; (an extension's new document from bytes: in a new window, as this one has a document; answered once it is in,
+    ; with its number there)
+    r := Doc.MeasureExtensionCall("newDocument")
+    if SubStr(r.text, 1, 4) = "new:" {
+        Doc.Window := SubStr(r.text, 5) + 0
+        n := Doc.MeasureExtensionCall("saved").values
+        Check("extension's new document", InStr(Doc.Text, "Hello from Doc.ahk") = 1 && Doc.Path = "" && n = r.values, Doc.Name " " n " " r.values)
+        Doc.Close()
+        Doc.Window := first
+        Sleep(1000)
+    } else
+        Check("extension's new document", false, r.text)
 
     Sleep(600)    ; (events come as they happen: TextChanged after a pause)
     Check("events", events.Has("Opened") && events.Has("Saved") && events.Has("TextChanged")

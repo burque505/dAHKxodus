@@ -80,6 +80,7 @@ On the **Macros** tab:
 - **Record macro** (Ctrl+Shift+R) records your typing and the commands you run as a new macro, each line a `Doc` call: a recorded macro is also a good way to learn the calls.
 - **Hotkeys…** gives a macro (or a [snippet](../guide/templates.md#snippets)) a hotkey, active while dAHKxodus is the active window.
 - **Event hooks…**: see below.
+- **Hotstrings…**: see [Hotstrings](#hotstrings).
 - **Ribbon buttons…** puts macros on the ribbon as buttons of their own, in **My buttons**.
 - **Command palette** (Ctrl+Shift+P, or Alt+Q) finds any command, macro, style or recent document.
 
@@ -95,6 +96,35 @@ A macro started from a window has that window's handle in the environment variab
 - **PDF on save:** each save also makes a PDF beside the document. It is a Saved hook: run it to switch it on or off.
 - **Selection to Title Case:** capitalizes each word of the selection (or the word at the caret), keeping its formatting.
 - **Word goal tracker:** a small always-on-top window showing progress towards a word goal, updated as you type.
+
+## Hotstrings
+
+**Macros > Hotstrings…** keeps abbreviations that become something else as you type them. They are AutoHotkey's own hotstrings, run by your AutoHotkey v2 in processes of their own, so nothing AutoHotkey allows is taken away. None are on until you switch them on. You choose every abbreviation; no prefix is imposed.
+
+- **The list.** Each entry is a real AutoHotkey hotstring, which dAHKxodus writes into a script (`Hotstrings list.ahk`) exactly as you would write it by hand, so nothing AutoHotkey offers is held back. Pick an entry to edit it below the list:
+    - **Abbreviation** and **Options**: any of AutoHotkey's [hotstring options](https://www.autohotkey.com/docs/v2/Hotstrings.htm#Options), `X` included. The ticks set the usual ones (`*` at once, `?` inside words, `C`, `B0`, `O`, `T`, `R`, `Z`, `X`); the box takes the rest (`C1`, `Kn`, `Pn`, `S`, `SI`/`SP`/`SE`, `0` to turn one off).
+    - **Kind**: **Text** is a replacement, sent by AutoHotkey as it sends one: `{Enter}`, `{Tab}` and `^ ! + #` are keys unless the options have `T` or `R`; line breaks in the box are kept. **Code** runs when typed: a block of any code (`Run`, `FileMove`, `Doc` calls …), or with `X` one line, an expression or a call. **As written** is AutoHotkey source copied into the script exactly as you write it, for what one entry can't say: several hotstrings stacked on one function, their own options on each, `#HotIf` lines; the Abbreviation box then just names it in the list. **Inserted as is** puts the text in exactly as you wrote it: nothing in it is a key or AutoHotkey, so template tags (`{{ client.name }}`, `{%p for borrower in borrowers %}`), quotes, `;` and `` ` `` need no escaping. In dAHKxodus the editor inserts it in one step (one undo), each line a paragraph; with **Everywhere** ticked, other programs get it typed as it is. It suits blocks of boilerplate, such as the tagged clauses you build templates from. Extensions add kinds of their own (dAHKxodus Pro: matter fields and matter templates).
+    - **Everywhere**: the hotstring works in any program; unticked, only while a dAHKxodus window is active (not in its dialogs).
+    - **Test** shows what a Text or Inserted as is entry inserts; **Check** has AutoHotkey load the whole list and says what it can't, naming the hotstring. OK checks the same way before anything is kept.
+- **Your own file.** **Edit My Hotstrings File** opens `My hotstrings.ahk` (in `Hotstrings` beside settings.ini; it is made with examples the first time). It is an ordinary AutoHotkey v2 script: any hotstring, with any option, `#HotIf`, hotkeys, timers and code. A hotstring there can start Excel or a browser, rotate logs, or call `Doc`. Tick **Run my hotstrings file with dAHKxodus** and it starts with dAHKxodus, again when you press OK, and ends with dAHKxodus. An error in it is AutoHotkey's to report, and the list keeps working.
+
+```autohotkey
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#Include <Doc>
+:X:xlx::Run("excel.exe")                   ; anywhere
+::rotlogs:: {
+    FileMove(A_MyDocuments "\app.log", A_MyDocuments "\app " FormatTime(, "yyyy-MM-dd") ".log")
+}
+#HotIf WinActive("ahk_exe dAHKxodus.exe")  ; only in dAHKxodus
+::sig:: {
+    Doc.Window := WinActive("A")
+    Doc.InsertText("Kind regards,`n")
+}
+#HotIf
+```
+
+Scripts read the list with `Doc.Hotstrings()`; `Doc.ExpandHotstring(abbreviation)` gives what one inserts now.
 
 ## Event hooks
 

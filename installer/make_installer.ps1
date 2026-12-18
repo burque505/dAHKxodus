@@ -20,6 +20,8 @@
 # The engine: the native part is rebuilt here (build-engine.ps1 -Part native: the fork clone must be at the lock's
 # commit); the editor package is the one web\ has installed, and must be the one docxodus.lock names (its hash).
 # Neither dAHKxodus.exe nor the installers are signed (yet): the release notes say what Windows will show.
+# Another edition built from these sources names itself in installer\product.ini (see "The product" below); dAHKxodus
+# has none.
 param(
 	[string]$AutoHotkey = "$env:ProgramFiles\AutoHotkey\v2\AutoHotkey64.exe",
 	[ValidateSet("Both", "Full", "Light")][string]$Edition = "Both",
@@ -30,11 +32,41 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 $releases = Join-Path (Split-Path $root) "dAHKxodus-releases"
-$repo = "burque505/dAHKxodus"
 if ($Working -and $Publish) { throw "-Publish makes the installers from the last commit: leave out -Working." }
 if ($Publish -and $Edition -ne "Both") { throw "-Publish makes both editions: leave out -Edition." }
 if ($Publish -and $NoWasm) { throw "-Publish makes the installers with the WASM engine: leave out -NoWasm." }
 $editions = if ($Edition -eq "Both") { @("Full", "Light") } else { @($Edition) }
+
+# The product: dAHKxodus, or the one installer\product.ini names (as committed, or as it is with -Working), for an
+# edition built from these sources that installs beside dAHKxodus. Its lines, key=value:
+#   Name      what it is called: the Start menu, Setup, its folders (%LOCALAPPDATA%\Programs\<Name>), the release's title;
+#             the program itself keeps its data in %APPDATA%\<Name> (AppFolders.Name, set by its extension)
+#   FileName  its setup's and zips' names (<FileName>-<version>-setup.exe), and its "Open with" entry
+#   AppId     the GUID Windows knows the installed program by (never change it once released)
+#   Repo      the GitHub repository it comes from and -Publish puts it on (owner/name)
+#   Ship      files or folders of the repository the program also needs, beside its own (a;b)
+# dAHKxodus.exe keeps its name in every edition.
+$product = [ordered]@{ Name = "dAHKxodus"; FileName = "dAHKxodus"; AppId = "B5280039-0821-4130-A6FC-60E4F901D8FE"; Repo = "burque505/dAHKxodus"; Ship = "" }
+$productText = if ($Working) {
+	$file = Join-Path $root "installer\product.ini"
+	if (Test-Path $file) { Get-Content $file }
+} else {
+	git -C $root cat-file -e HEAD:installer/product.ini 2>$null
+	if ($LASTEXITCODE -eq 0) { git -C $root show HEAD:installer/product.ini }
+}
+$ownProduct = $null -ne $productText
+foreach ($line in $productText) {
+	if ($line -match '^\s*(;|$)') { continue }
+	if ($line -notmatch '^\s*(\w+)\s*=\s*(.*?)\s*$') { throw "installer\product.ini: a line that isn't key=value: $line" }
+	if (-not $product.Contains($Matches[1])) { throw "installer\product.ini: unknown key $($Matches[1])" }
+	$product[$Matches[1]] = $Matches[2]
+}
+if ($ownProduct -and ($product.AppId -eq "B5280039-0821-4130-A6FC-60E4F901D8FE" -or $product.Name -eq "dAHKxodus")) {
+	throw "installer\product.ini: give the edition a Name and an AppId of its own, or it replaces an installed dAHKxodus."
+}
+if ($product.AppId -notmatch '^[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$') { throw "installer\product.ini: AppId isn't a GUID." }
+$name = $product.Name
+$repo = $product.Repo
 
 # the version (dAHKxodus.cs's Version, as committed, or as it is with -Working)
 $cs = if ($Working) { Get-Content (Join-Path $root "dAHKxodus.cs") } else { git -C $root show HEAD:dAHKxodus.cs }
@@ -50,7 +82,7 @@ $suffix = if ($Working) { "-working" } else { "" }
 function NameOf([string]$edition, [string]$kind) {
 	$light = if ($edition -eq "Light") { "-light" } else { "" }
 	$variant = if ($NoWasm) { "-nowasm" } else { "" }
-	"dAHKxodus-$version$suffix$light$variant-$kind"
+	"$($product.FileName)-$version$suffix$light$variant-$kind"
 }
 
 # the tools: Inno Setup's compiler; AutoHotkey and its license (the full edition)
@@ -148,6 +180,14 @@ try {
 			Copy-Item (Join-Path $src $own) $to
 		}
 		foreach ($dir in "lang", "licenses", "macros") { Copy-Item (Join-Path $src $dir) (Join-Path $folder $dir) -Recurse }
+		foreach ($own in $product.Ship -split ';' | ForEach-Object Trim | Where-Object { $_ }) {
+			$from = Join-Path $src $own
+			if (-not (Test-Path $from)) { throw "installer\product.ini ships $own, which isn't there." }
+			$to = Join-Path $folder $own
+			if (Test-Path $to) { throw "installer\product.ini ships $own, which the program's folder already has." }
+			New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+			Copy-Item $from $to -Recurse
+		}
 		New-Item -ItemType Directory -Force (Join-Path $folder "web") | Out-Null
 		foreach ($own in @("index.html")) { Copy-Item (Join-Path $src "web\$own") (Join-Path $folder "web\$own") }
 		# the editor package, without its source maps and type declarations (11 MB the page never loads); -NoWasm: also
@@ -183,7 +223,7 @@ try {
 				"Its source code, for this version: https://github.com/AutoHotkey/AutoHotkey/tree/v$ahkVersion",
 				"AutoHotkey's site: https://www.autohotkey.com/",
 				"",
-				"dAHKxodus's own files are under the MIT license (LICENSE); AutoHotkey64.exe is only bundled with them.")
+				$(if ($ownProduct) { "$name's own files are under its license (LICENSE); AutoHotkey64.exe is only bundled with them." } else { "dAHKxodus's own files are under the MIT license (LICENSE); AutoHotkey64.exe is only bundled with them." }))
 		}
 
 		# every package dAHKxodus.exe carries must be named in THIRD-PARTY-NOTICES.md (its references are DLLs from
@@ -221,6 +261,10 @@ try {
 		"Making the $($ed.ToLower()) installer (Inno Setup) ..."
 		$setupName = NameOf $ed "setup"
 		$defines = @("/DVersion=$version", "/DSourceDir=$folder", "/DOutputDir=$releases", "/DRepo=$src")
+		if ($ownProduct) {
+			$defines += @("/DAppName=$name", "/DAppId=$($product.AppId)", "/DFileName=$($product.FileName)",
+				"/DRepoUrl=https://github.com/$repo", "/DOwnProduct")
+		}
 		if (-not $full) { $defines += "/DLight" }
 		if ($NoWasm) { $defines += "/DNoWasm" }
 		& $iscc /Q @defines "/F$setupName" (Join-Path $src "installer\dAHKxodus.iss") | Out-Host
@@ -237,31 +281,31 @@ try {
 			"2. Double-click dAHKxodus.exe. This is the light edition: it needs",
 			"   - the .NET 10 Desktop Runtime (x64): https://dotnet.microsoft.com/download/dotnet/10.0",
 			"   - AutoHotkey v2 for the Macros tab (everything else works without it): https://www.autohotkey.com/ or the",
-			"     Microsoft Store. dAHKxodus finds an installed AutoHotkey by itself; one it doesn't find (another folder):",
+			"     Microsoft Store. $name finds an installed AutoHotkey by itself; one it doesn't find (another folder):",
 			"     put the full path of its AutoHotkey64.exe as the only line of a text file AutoHotkey.path beside dAHKxodus.exe.",
 			"   - Microsoft Edge WebView2, part of Windows 11; on Windows 10 without it, install the ""Evergreen"" WebView2",
 			"     Runtime from https://developer.microsoft.com/microsoft-edge/webview2/")
 		}
 		$ownAhk = if ($full) { @(
-			"AutoHotkey64.exe here is dAHKxodus's own private copy (see AutoHotkey64.exe.txt); an AutoHotkey you have installed",
-			"is not touched. README.md tells about dAHKxodus; https://github.com/burque505/dAHKxodus is its home.")
-		} else { @("README.md tells about dAHKxodus; https://github.com/burque505/dAHKxodus is its home.") }
+			"AutoHotkey64.exe here is $name's own private copy (see AutoHotkey64.exe.txt); an AutoHotkey you have installed",
+			"is not touched. README.md tells about $name; https://github.com/$repo is its home.")
+		} else { @("README.md tells about $name; https://github.com/$repo is its home.") }
 		Set-Content (Join-Path $folder "README-portable.txt") -Encoding UTF8 (@(
-			"dAHKxodus $version, portable$(if (-not $full) { ' (light edition)' })$(if ($NoWasm) { ' (no WASM engine)' })",
+			"$name $version, portable$(if (-not $full) { ' (light edition)' })$(if ($NoWasm) { ' (no WASM engine)' })",
 			"",
 			"1. Unzip this folder anywhere you can write to (your Documents, a USB stick; not Program Files).",
 			"   Tip: before unzipping, right-click the zip > Properties > Unblock, so Windows asks only once.") + $needs + @(
-			"   - Windows may say ""Windows protected your PC"": dAHKxodus isn't signed yet. Click ""More info"", then ""Run anyway"".",
+			"   - Windows may say ""Windows protected your PC"": $name isn't signed yet. Click ""More info"", then ""Run anyway"".",
 			"   - Smart App Control, if it is on, blocks unsigned programs and offers no way past it.",
 			"",
 			"The empty file named portable beside dAHKxodus.exe keeps everything dAHKxodus remembers (settings, recent files,",
 			"recovery copies, the editor's WebView2 profile) in the data folder here. Nothing goes into %APPDATA% or",
-			"%LOCALAPPDATA%, and deleting this folder removes dAHKxodus completely. Delete the portable file to share the",
-			"settings in %APPDATA%\dAHKxodus with the installed dAHKxodus instead.",
+			"%LOCALAPPDATA%, and deleting this folder removes $name completely. Delete the portable file to share the",
+			"settings in %APPDATA%\$name with the installed $name instead.",
 			"",
 			"A newer release: unzip it beside this one and move this folder's data folder into it.",
 			"") + $ownAhk)
-		$portableFolder = Join-Path $work "zip-$ed\dAHKxodus-$version"
+		$portableFolder = Join-Path $work "zip-$ed\$($product.FileName)-$version"
 		New-Item -ItemType Directory -Force (Split-Path $portableFolder) | Out-Null
 		Move-Item $folder $portableFolder
 		$portableZip = Join-Path $releases "$(NameOf $ed 'portable').zip"
@@ -285,12 +329,12 @@ if (-not $Publish) { return }
 # the GitHub pre-release "dAHKxodus <version> (installer preview)", tag installer-<version> at this commit (moved there
 # when the installers of the same version are made again after a later commit)
 $tag = "installer-$version"
-$title = "dAHKxodus $version (installer preview)"
+$title = "$name $version (installer preview)"
 $commit = git -C $root rev-parse --short HEAD
 $fullSetup, $fullZip, $lightSetup, $lightZip = $made | ForEach-Object Name
 $notes = Join-Path ([IO.Path]::GetTempPath()) "dahkxodus-installer-notes.md"
 Set-Content $notes -Encoding UTF8 (@(
-	"**A preview of dAHKxodus with an installer**, built from commit ${commit}: Docxodus's Word-like editor in a Windows",
+	"**A preview of $name with an installer**, built from commit ${commit}: Docxodus's Word-like editor in a Windows",
 	"program, with AutoHotkey. Two editions, the same program:",
 	"",
 	"- **Light** (``$lightSetup``, the small one): uses the AutoHotkey v2 and the .NET 10 Desktop Runtime already on your",
@@ -298,11 +342,11 @@ Set-Content $notes -Encoding UTF8 (@(
 	"  asks for administrator permission for it). If it doesn't find AutoHotkey, it lets you locate AutoHotkey64.exe or",
 	"  opens the Microsoft Store; without AutoHotkey everything but the Macros tab works.",
 	"- **Full** (``$fullSetup``): everything inside, nothing else to install. It brings its own private copy of",
-	"  AutoHotkey64.exe, used only by dAHKxodus: an AutoHotkey you have installed is not touched.",
+	"  AutoHotkey64.exe, used only by ${name}: an AutoHotkey you have installed is not touched.",
 	"",
-	"Either installs for your Windows user only (no administrator rights), in ``%LOCALAPPDATA%\Programs\dAHKxodus``, with a",
+	"Either installs for your Windows user only (no administrator rights), in ``%LOCALAPPDATA%\Programs\$name``, with a",
 	"Start menu entry; Settings > Apps uninstalls it. Installing one edition over the other replaces it. Your settings,",
-	"recent files and recovery copies stay in ``%APPDATA%\dAHKxodus`` and ``%LOCALAPPDATA%\dAHKxodus``, and are kept when it",
+	"recent files and recovery copies stay in ``%APPDATA%\$name`` and ``%LOCALAPPDATA%\$name``, and are kept when it",
 	"is uninstalled.",
 	"",
 	"**Portable instead?** ``$fullZip`` or ``$lightZip``: unzip it anywhere you can write to (a USB stick, your",
@@ -321,7 +365,7 @@ Set-Content $notes -Encoding UTF8 (@(
 	"To check the downloads (PowerShell: ``Get-FileHash <file>``), SHA-256:") +
 	@($hashes.Keys | ForEach-Object { "- ``$_``: ``$($hashes[$_])``" }) + @(
 	"",
-	"Inside: dAHKxodus $version, Docxodus (fork commit $($lock.commit.Substring(0, 7))); the full edition also .NET $dotnetVersion (self-contained) and AutoHotkey $ahkVersion (GPL v2)."))
+	"Inside: $name $version, Docxodus (fork commit $($lock.commit.Substring(0, 7))); the full edition also .NET $dotnetVersion (self-contained) and AutoHotkey $ahkVersion (GPL v2)."))
 try {
 	git -C $root tag -f $tag HEAD | Out-Null
 	git -C $root push -f origin "refs/tags/$tag" 2>&1 | Out-Host

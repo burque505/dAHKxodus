@@ -14,11 +14,25 @@
 #ifndef Version
   #error Run installer\make_installer.ps1 (it passes /DVersion, /DSourceDir, /DOutputDir and /DRepo).
 #endif
+; The product: dAHKxodus, unless make_installer.ps1 passes another from installer\product.ini (an edition built from
+; these sources that installs beside dAHKxodus: its own name, AppId, folder, Start menu entry and "Open with" entry).
+#ifndef AppName
+  #define AppName "dAHKxodus"
+#endif
+#ifndef AppId
+  #define AppId "B5280039-0821-4130-A6FC-60E4F901D8FE"
+#endif
+#ifndef FileName
+  #define FileName "dAHKxodus"
+#endif
+#ifndef RepoUrl
+  #define RepoUrl "https://github.com/burque505/dAHKxodus"
+#endif
 
 [Setup]
 ; (the AppId must never change: Windows knows the installed dAHKxodus by it, and a newer installer replaces it)
-AppId={{B5280039-0821-4130-A6FC-60E4F901D8FE}
-AppName=dAHKxodus
+AppId={{{#AppId}}
+AppName={#AppName}
 AppVersion={#Version}
 ; /DNoWasm: the no-WASM variant (make_installer.ps1 -NoWasm): the same, without the editor's WASM engine
 #ifdef NoWasm
@@ -27,18 +41,18 @@ AppVersion={#Version}
   #define VariantNote ""
 #endif
 #ifdef Light
-AppVerName=dAHKxodus {#Version} (light installer preview{#VariantNote})
+AppVerName={#AppName} {#Version} (light installer preview{#VariantNote})
 #else
-AppVerName=dAHKxodus {#Version} (installer preview{#VariantNote})
+AppVerName={#AppName} {#Version} (installer preview{#VariantNote})
 #endif
 AppPublisher=burque505
-AppPublisherURL=https://github.com/burque505/dAHKxodus
-AppSupportURL=https://github.com/burque505/dAHKxodus/issues
-AppUpdatesURL=https://github.com/burque505/dAHKxodus/releases
+AppPublisherURL={#RepoUrl}
+AppSupportURL={#RepoUrl}/issues
+AppUpdatesURL={#RepoUrl}/releases
 VersionInfoVersion={#Version}
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\dAHKxodus
-DefaultGroupName=dAHKxodus
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 ArchitecturesAllowed=x64compatible
@@ -48,9 +62,9 @@ LicenseFile={#Repo}\LICENSE
 UninstallDisplayIcon={app}\dAHKxodus.exe
 OutputDir={#OutputDir}
 #ifdef Light
-OutputBaseFilename=dAHKxodus-{#Version}-light-setup
+OutputBaseFilename={#FileName}-{#Version}-light-setup
 #else
-OutputBaseFilename=dAHKxodus-{#Version}-setup
+OutputBaseFilename={#FileName}-{#Version}-setup
 #endif
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -66,33 +80,33 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Messages]
 #ifdef Light
 ; (the welcome page: what the light installer needs)
-en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nThis is the light installer: dAHKxodus uses the AutoHotkey v2 and the .NET 10 Desktop Runtime already on your computer. If Setup can't find them, it will offer to get them for you.%n%nIt is recommended that you close all other applications before continuing.
-es.WelcomeLabel2=Este programa instalará [name/ver] en su equipo.%n%nEste es el instalador ligero: dAHKxodus usa el AutoHotkey v2 y el .NET 10 Desktop Runtime que ya tenga su equipo. Si la instalación no los encuentra, le ofrecerá conseguirlos.%n%nSe recomienda cerrar todas las demás aplicaciones antes de continuar.
+en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nThis is the light installer: {#AppName} uses the AutoHotkey v2 and the .NET 10 Desktop Runtime already on your computer. If Setup can't find them, it will offer to get them for you.%n%nIt is recommended that you close all other applications before continuing.
+es.WelcomeLabel2=Este programa instalará [name/ver] en su equipo.%n%nEste es el instalador ligero: {#AppName} usa el AutoHotkey v2 y el .NET 10 Desktop Runtime que ya tenga su equipo. Si la instalación no los encuentra, le ofrecerá conseguirlos.%n%nSe recomienda cerrar todas las demás aplicaciones antes de continuar.
 #else
 ; (the welcome page: an AutoHotkey already installed stays as it is)
-en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nIf you already have AutoHotkey, it is left alone: dAHKxodus brings its own private copy of AutoHotkey, used only by dAHKxodus. Your AutoHotkey installation, its version and your scripts are not changed.%n%nIt is recommended that you close all other applications before continuing.
-es.WelcomeLabel2=Este programa instalará [name/ver] en su equipo.%n%nSi ya tiene AutoHotkey, no se modifica: dAHKxodus trae su propia copia privada de AutoHotkey, que solo usa dAHKxodus. Su instalación de AutoHotkey, su versión y sus scripts no cambian.%n%nSe recomienda cerrar todas las demás aplicaciones antes de continuar.
+en.WelcomeLabel2=This will install [name/ver] on your computer.%n%nIf you already have AutoHotkey, it is left alone: {#AppName} brings its own private copy of AutoHotkey, used only by {#AppName}. Your AutoHotkey installation, its version and your scripts are not changed.%n%nIt is recommended that you close all other applications before continuing.
+es.WelcomeLabel2=Este programa instalará [name/ver] en su equipo.%n%nSi ya tiene AutoHotkey, no se modifica: {#AppName} trae su propia copia privada de AutoHotkey, que solo usa {#AppName}. Su instalación de AutoHotkey, su versión y sus scripts no cambian.%n%nSe recomienda cerrar todas las demás aplicaciones antes de continuar.
 #endif
 
 [CustomMessages]
-en.OpenWith=Offer dAHKxodus in "Open with" for .docx files (doesn't change your default program)
-es.OpenWith=Ofrecer dAHKxodus en "Abrir con" para archivos .docx (no cambia su programa predeterminado)
-en.RunNow=Start dAHKxodus
-es.RunNow=Iniciar dAHKxodus
-en.NoWebView2=dAHKxodus's editor runs in Microsoft Edge WebView2, which this computer doesn't seem to have.%n%nSetup will go on, but before dAHKxodus can start, install the "Evergreen" WebView2 Runtime from Microsoft:%nhttps://developer.microsoft.com/microsoft-edge/webview2/%n%nOpen that page now?
-es.NoWebView2=El editor de dAHKxodus funciona en Microsoft Edge WebView2, que este equipo no parece tener.%n%nLa instalación continuará, pero antes de poder iniciar dAHKxodus instale el WebView2 Runtime "Evergreen" de Microsoft:%nhttps://developer.microsoft.com/microsoft-edge/webview2/%n%n¿Abrir esa página ahora?
+en.OpenWith=Offer {#AppName} in "Open with" for .docx files (doesn't change your default program)
+es.OpenWith=Ofrecer {#AppName} en "Abrir con" para archivos .docx (no cambia su programa predeterminado)
+en.RunNow=Start {#AppName}
+es.RunNow=Iniciar {#AppName}
+en.NoWebView2={#AppName}'s editor runs in Microsoft Edge WebView2, which this computer doesn't seem to have.%n%nSetup will go on, but before {#AppName} can start, install the "Evergreen" WebView2 Runtime from Microsoft:%nhttps://developer.microsoft.com/microsoft-edge/webview2/%n%nOpen that page now?
+es.NoWebView2=El editor de {#AppName} funciona en Microsoft Edge WebView2, que este equipo no parece tener.%n%nLa instalación continuará, pero antes de poder iniciar {#AppName} instale el WebView2 Runtime "Evergreen" de Microsoft:%nhttps://developer.microsoft.com/microsoft-edge/webview2/%n%n¿Abrir esa página ahora?
 
 #ifdef Light
 en.AhkCaption=AutoHotkey
 es.AhkCaption=AutoHotkey
-en.AhkDescription=dAHKxodus's macros run in AutoHotkey v2
-es.AhkDescription=Las macros de dAHKxodus se ejecutan en AutoHotkey v2
-en.AhkText=Setup didn't find AutoHotkey v2 (AutoHotkey64.exe) on this computer. dAHKxodus works without it, except for the Macros tab.
-es.AhkText=La instalación no encontró AutoHotkey v2 (AutoHotkey64.exe) en este equipo. dAHKxodus funciona sin él, salvo la pestaña Macros.
+en.AhkDescription={#AppName}'s macros run in AutoHotkey v2
+es.AhkDescription=Las macros de {#AppName} se ejecutan en AutoHotkey v2
+en.AhkText=Setup didn't find AutoHotkey v2 (AutoHotkey64.exe) on this computer. {#AppName} works without it, except for the Macros tab.
+es.AhkText=La instalación no encontró AutoHotkey v2 (AutoHotkey64.exe) en este equipo. {#AppName} funciona sin él, salvo la pestaña Macros.
 en.AhkLocate=I have it: let me locate AutoHotkey64.exe
 es.AhkLocate=Lo tengo: dejarme buscar AutoHotkey64.exe
-en.AhkStore=Get AutoHotkey from the Microsoft Store (opens the Store; dAHKxodus finds it once it is installed)
-es.AhkStore=Conseguir AutoHotkey en Microsoft Store (abre la Store; dAHKxodus lo encuentra una vez instalado)
+en.AhkStore=Get AutoHotkey from the Microsoft Store (opens the Store; {#AppName} finds it once it is installed)
+es.AhkStore=Conseguir AutoHotkey en Microsoft Store (abre la Store; {#AppName} lo encuentra una vez instalado)
 en.AhkSkip=Continue without AutoHotkey
 es.AhkSkip=Continuar sin AutoHotkey
 en.AhkBrowse=Where is AutoHotkey64.exe?
@@ -103,16 +117,16 @@ en.AhkFound=AutoHotkey: %1
 es.AhkFound=AutoHotkey: %1
 en.DotNetCaption=.NET 10 Desktop Runtime
 es.DotNetCaption=.NET 10 Desktop Runtime
-en.DotNetDescription=dAHKxodus needs Microsoft's .NET 10 Desktop Runtime (x64)
-es.DotNetDescription=dAHKxodus necesita el .NET 10 Desktop Runtime (x64) de Microsoft
-en.DotNetText=Setup didn't find the .NET 10 Desktop Runtime on this computer. dAHKxodus won't start without it.
-es.DotNetText=La instalación no encontró el .NET 10 Desktop Runtime en este equipo. dAHKxodus no se inicia sin él.
+en.DotNetDescription={#AppName} needs Microsoft's .NET 10 Desktop Runtime (x64)
+es.DotNetDescription={#AppName} necesita el .NET 10 Desktop Runtime (x64) de Microsoft
+en.DotNetText=Setup didn't find the .NET 10 Desktop Runtime on this computer. {#AppName} won't start without it.
+es.DotNetText=La instalación no encontró el .NET 10 Desktop Runtime en este equipo. {#AppName} no se inicia sin él.
 en.DotNetGet=Download and install it now (about 60 MB, from Microsoft; Windows will ask for administrator permission)
 es.DotNetGet=Descargarlo e instalarlo ahora (unos 60 MB, de Microsoft; Windows pedirá permiso de administrador)
 en.DotNetSkip=Skip: I'll install it myself (https://dotnet.microsoft.com/download/dotnet/10.0)
 es.DotNetSkip=Omitir: lo instalaré yo (https://dotnet.microsoft.com/download/dotnet/10.0)
-en.DotNetFailed=The .NET 10 Desktop Runtime doesn't seem to be installed yet (its installer ended with code %1). Setup will go on; install it from https://dotnet.microsoft.com/download/dotnet/10.0 before starting dAHKxodus.
-es.DotNetFailed=El .NET 10 Desktop Runtime no parece estar instalado aún (su instalador terminó con el código %1). La instalación continuará; instálelo desde https://dotnet.microsoft.com/download/dotnet/10.0 antes de iniciar dAHKxodus.
+en.DotNetFailed=The .NET 10 Desktop Runtime doesn't seem to be installed yet (its installer ended with code %1). Setup will go on; install it from https://dotnet.microsoft.com/download/dotnet/10.0 before starting {#AppName}.
+es.DotNetFailed=El .NET 10 Desktop Runtime no parece estar instalado aún (su instalador terminó con el código %1). La instalación continuará; instálelo desde https://dotnet.microsoft.com/download/dotnet/10.0 antes de iniciar {#AppName}.
 #endif
 
 [Tasks]
@@ -131,16 +145,26 @@ Type: filesandordirs; Name: "{app}\web"
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\dAHKxodus"; Filename: "{app}\dAHKxodus.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\dAHKxodus"; Filename: "{app}\dAHKxodus.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\dAHKxodus.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\dAHKxodus.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
+#ifndef OwnProduct
 ; "Open with" only (HKCU, this user): Windows offers dAHKxodus for .docx, the default program stays as it is
-Root: HKCU; Subkey: "Software\Classes\Applications\dAHKxodus.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "dAHKxodus"; Flags: uninsdeletekey; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\Applications\dAHKxodus.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\Applications\dAHKxodus.exe\DefaultIcon"; ValueType: string; ValueData: """{app}\dAHKxodus.exe"",0"; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\Applications\dAHKxodus.exe\shell\open\command"; ValueType: string; ValueData: """{app}\dAHKxodus.exe"" ""%1"""; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\Applications\dAHKxodus.exe\SupportedTypes"; ValueType: string; ValueName: ".docx"; ValueData: ""; Tasks: openwith
 Root: HKCU; Subkey: "Software\Classes\.docx\OpenWithList\dAHKxodus.exe"; Flags: uninsdeletekey; Tasks: openwith
+#else
+; "Open with" only, as dAHKxodus's, but by a ProgID of this edition's own: its exe has dAHKxodus's name, and an entry
+; keyed by that name (Applications\dAHKxodus.exe) would be shared with an installed dAHKxodus
+Root: HKCU; Subkey: "Software\Classes\{#FileName}.docx"; ValueType: string; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\{#FileName}.docx"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\{#FileName}.docx\DefaultIcon"; ValueType: string; ValueData: """{app}\dAHKxodus.exe"",0"; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\{#FileName}.docx\shell\open\command"; ValueType: string; ValueData: """{app}\dAHKxodus.exe"" ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "Software\Classes\.docx\OpenWithProgids"; ValueType: string; ValueName: "{#FileName}.docx"; ValueData: ""; Flags: uninsdeletevalue; Tasks: openwith
+#endif
 
 [Run]
 #ifdef Light
