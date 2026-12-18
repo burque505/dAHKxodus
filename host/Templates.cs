@@ -4,13 +4,50 @@
 // Template shows them as a tree, with a search box). A new document from one is untitled
 // and saved under a new name, as in Word; File > Open on a template edits the template itself.
 // The editor only ever gets a document: a template's package is turned into a document's on the way in (ToDocument),
-// and back into a template's when it is written under a .dotx/.dotm name (ForPath). Loaded by dAHKxodus.cs (#load).
+// and back into a template's when it is written under a .dotx/.dotm name (ForPath). A blank document (no template set)
+// is the engine's, in the font and size Settings gives new documents (Blank). Loaded by dAHKxodus.cs (#load).
 using System.Drawing;
 using System.Windows.Forms;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 
 public static class Templates {
+    /// A blank document in the font and size Settings gives new documents ([General] DefaultFont, DefaultFontSize in
+    /// points), or null when neither is set: then the engine's own blank (Calibri 11).
+    public static byte[]? Blank() {
+        var font = Settings.Get("General", "DefaultFont").Trim();
+        var size = FontSize(Settings.Get("General", "DefaultFontSize"));
+        if (font == "" && size == null) return null;
+        try { return Blank(font, size); }
+        catch (Exception ex) { MainForm.Log("blank in the default font: " + ex.Message); return null; }
+    }
+
+    /// The engine's blank document with its defaults (docDefaults, which Normal and every style without a font of its own
+    /// take) in this font ("": the engine's) and size (null: the engine's).
+    public static byte[] Blank(string font, double? size) {
+        using var ms = new MemoryStream();
+        ms.Write(Docxodus.DocxSession.CreateBlankDocxBytes());
+        using (var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(ms, true)) {
+            var styles = doc.MainDocumentPart!.StyleDefinitionsPart!.Styles!;
+            var defaults = styles.DocDefaults ??= new DocumentFormat.OpenXml.Wordprocessing.DocDefaults();
+            var runDefault = defaults.RunPropertiesDefault ??= new DocumentFormat.OpenXml.Wordprocessing.RunPropertiesDefault();
+            var rpr = runDefault.RunPropertiesBaseStyle ??= new DocumentFormat.OpenXml.Wordprocessing.RunPropertiesBaseStyle();
+            if (font != "") rpr.RunFonts = new DocumentFormat.OpenXml.Wordprocessing.RunFonts { Ascii = font, HighAnsi = font, ComplexScript = font, EastAsia = font };
+            if (size is { } points) {
+                var half = ((int)Math.Round(points * 2)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                rpr.FontSize = new DocumentFormat.OpenXml.Wordprocessing.FontSize { Val = half };
+                rpr.FontSizeComplexScript = new DocumentFormat.OpenXml.Wordprocessing.FontSizeComplexScript { Val = half };
+            }
+            styles.Save();
+        }
+        return ms.ToArray();
+    }
+
+    /// A font size in points as Settings keeps it ("12", "10.5"; Word's 1 to 1638, in halves), or null: none, or not one.
+    public static double? FontSize(string text) =>
+        double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+        && v >= 1 && v <= 1638 && Math.Round(v * 2) == v * 2 ? v : null;
+
     /// The templates folder: the one chosen in Settings, else DefaultFolder.
     public static string Folder => Settings.Get("Templates", "Folder").Trim() is { Length: > 0 } chosen
         ? Environment.ExpandEnvironmentVariables(chosen) : DefaultFolder;

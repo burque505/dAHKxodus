@@ -1317,6 +1317,11 @@ class MainForm : Form {
         return true;
     }
 
+    // A blank document to the page: in the font and size Settings gives new documents, when it gives one (the engine's
+    // blank so changed); a measure run's always the engine's own.
+    void SendBlank() =>
+        Send(measureOut == "" && Templates.Blank() is { } bytes ? new { type = "blank", name = Untitled, b64 = Convert.ToBase64String(bytes) } : (object)new { type = "blank", name = Untitled });
+
     void StartBlank(bool newDocumentHook = true) {
         newRequested = newDocumentHook;    // (the page's blankOpened then runs the NewDocument hook)
         current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
@@ -1324,7 +1329,7 @@ class MainForm : Form {
         dirty = recovered = false;
         ClearRecovery();
         UpdateTitle();
-        Send(new { type = "blank", name = Untitled });
+        SendBlank();
     }
 
     /// <summary>A link the user Ctrl+clicked, as Word follows one: an absolute http, https or mailto address goes to the
@@ -1646,7 +1651,7 @@ class MainForm : Form {
                     // (a start without a document: the template in Settings, if one is set; no NewDocument hook, as
                     // for the blank one)
                     else if (measureOut == "" && Templates.Default is { } template && OpenFile(template, quiet: true, asNew: true)) newRequested = false;
-                    else Send(new { type = "blank", name = Untitled });
+                    else SendBlank();
                     break;
                 case "opened":
                     if (newRequested) { newRequested = false; _ = RunHookAsync(HookEvent.NewDocument, ""); }
@@ -1696,7 +1701,7 @@ class MainForm : Form {
                     current = importedFrom = newName = templateKey = templatePath = ""; fromFile = false;
                     importNotice = false;
                     UpdateTitle();
-                    Send(new { type = "blank", name = Untitled });
+                    SendBlank();
                     break;
                 case "measured":
                     var bytes = Convert.FromBase64String(Str("b64"));
@@ -3128,6 +3133,18 @@ class MainForm : Form {
         Log("measure: macro folders: " + string.Join(", ", checks));
         _ = MeasureStartMacro(root);
         MeasureHotstrings();
+        MeasureBlankFont();
+    }
+
+    // (Measure runs) A blank document in the font and size Settings gives new documents: its defaults carry them.
+    void MeasureBlankFont() {
+        try {
+            using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(Templates.Blank("Times New Roman", 12.5)), false);
+            var rpr = doc.MainDocumentPart!.StyleDefinitionsPart!.Styles!.DocDefaults!.RunPropertiesDefault!.RunPropertiesBaseStyle!;
+            bool ok = rpr.RunFonts?.Ascii?.Value == "Times New Roman" && rpr.RunFonts.HighAnsi?.Value == "Times New Roman" && rpr.FontSize?.Val?.Value == "25"
+                && Templates.FontSize("10.5") == 10.5 && Templates.FontSize("10.3") == null && Templates.FontSize("abc") == null && Templates.FontSize("") == null;
+            Log($"measure: blank font {(ok ? "ok" : "FAILED")}");
+        } catch (Exception ex) { Log("measure: blank font FAILED (" + ex.Message + ")"); }
     }
 
     // (Measure runs) The Hotstrings list: what OK refuses, what a hotstring inserts, an extension's kind, the Doc calls'

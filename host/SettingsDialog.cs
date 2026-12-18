@@ -1,5 +1,6 @@
 // The Settings dialog (the ribbon's Settings button, Ctrl+,): the user's name and initials, the language, the recent
-// list's length, opening the last document at the start, the templates folder and the template new documents start from, and how often a recovery copy is saved. OK writes them to
+// list's length, opening the last document at the start, the templates folder and the template new documents start from,
+// a blank document's font and size, and how often a recovery copy is saved. OK writes them to
 // settings.ini in one go; MainForm then applies them to the open window. Loaded by dAHKxodus.cs (#load).
 using System.Diagnostics;
 using System.Drawing;
@@ -14,6 +15,9 @@ public sealed class SettingsDialog : Form {
     readonly ComboBox newFrom = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     readonly List<string> newFromNames = new();    // ("" = a blank document; else a path from the templates folder: Note.dotx, Loans\Note.dotx)
     readonly TextBox templatesFolder = new() { Width = 260 };
+    // a blank document's font and size (empty: the engine's, Calibri 11); any font typed, the installed ones listed
+    readonly ComboBox defaultFont = new() { DropDownStyle = ComboBoxStyle.DropDown, Width = 260, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
+    readonly ComboBox defaultSize = new() { DropDownStyle = ComboBoxStyle.DropDown, Width = 70 };
     readonly List<string> codes = new();
 
     public SettingsDialog() {
@@ -51,6 +55,11 @@ public sealed class SettingsDialog : Form {
         templatesFolder.Text = Settings.Get("Templates", "Folder").Trim();
         templatesFolder.PlaceholderText = Templates.DefaultFolder;
         FillNewFrom(Settings.Get("General", "NewFrom"));
+        defaultFont.Items.Add("");
+        foreach (var family in FontFamily.Families) defaultFont.Items.Add(family.Name);
+        defaultFont.Text = Settings.Get("General", "DefaultFont").Trim();
+        defaultSize.Items.AddRange(new object[] { "", "8", "9", "10", "10.5", "11", "12", "13", "14", "16", "18", "20", "24" });
+        defaultSize.Text = Templates.FontSize(Settings.Get("General", "DefaultFontSize")) is { } pt ? pt.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
         templatesFolder.TextChanged += (s, e) => FillNewFrom(newFromNames[Math.Max(0, newFrom.SelectedIndex)]);
         var browseFolder = new Button { Text = Lang.T("templates.browse"), AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
         browseFolder.Click += (s, e) => {
@@ -89,6 +98,12 @@ public sealed class SettingsDialog : Form {
         Row(Lang.T("settings.autosave"), autosave);
         Row(Lang.T("settings.templatesFolder"), folderRow);
         Row(Lang.T("settings.newFrom"), newFrom);
+        var fontRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        fontRow.Controls.Add(defaultFont);
+        fontRow.Controls.Add(new Label { Text = Lang.T("settings.defaultSize"), AutoSize = true, Margin = new Padding(10, 6, 4, 0) });
+        fontRow.Controls.Add(defaultSize);
+        Row(Lang.T("settings.defaultFont"), fontRow);
+        Whole(new Label { Text = Lang.T("settings.defaultFontNote"), AutoSize = true, ForeColor = SystemColors.GrayText });
         Whole(openLast);
 
         var folder = new LinkLabel { Text = Lang.T("settings.folder"), AutoSize = true, Anchor = AnchorStyles.Left };
@@ -115,7 +130,17 @@ public sealed class SettingsDialog : Form {
         Controls.Add(outer);
         AcceptButton = ok;
         CancelButton = cancel;
-        ok.Click += (s, e) => Store();
+        ok.Click += (s, e) => {
+            // (a size that isn't one: said, and the dialog stays)
+            var size = defaultSize.Text.Trim().Replace(',', '.');
+            if (size != "" && Templates.FontSize(size) == null) {
+                MessageBox.Show(this, Lang.T("settings.badSize", defaultSize.Text), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                DialogResult = DialogResult.None;
+                defaultSize.Focus();
+                return;
+            }
+            Store();
+        };
     }
 
     string ChosenTemplatesFolder => templatesFolder.Text.Trim() is { Length: > 0 } chosen ? Environment.ExpandEnvironmentVariables(chosen) : Templates.DefaultFolder;
@@ -147,6 +172,8 @@ public sealed class SettingsDialog : Form {
             Settings.Set("General", "OpenLastAtStart", openLast.Checked ? "1" : "0");
             Settings.Set("Templates", "Folder", templatesFolder.Text.Trim());
             Settings.Set("General", "NewFrom", newFromNames[Math.Max(0, newFrom.SelectedIndex)]);
+            Settings.Set("General", "DefaultFont", defaultFont.Text.Trim());
+            Settings.Set("General", "DefaultFontSize", defaultSize.Text.Trim().Replace(',', '.'));
         });
         RecentFiles.Trim();
     }

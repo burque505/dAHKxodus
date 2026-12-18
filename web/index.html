@@ -3024,7 +3024,8 @@ host?.addEventListener("message", async (e) => {
       post({ type: "opened", ...r });
     } else if (m.type === "blank") {
       openInContinuousView();
-      try { ribbon.openBlank(m.name || "untitled.docx"); }
+      // (the host's blank, in the default font Settings gives, when it gives one)
+      try { if (m.b64) ribbon.open(fromB64(m.b64), m.name || "untitled.docx"); else ribbon.openBlank(m.name || "untitled.docx"); }
       finally { ribbon.loader.done(); }    // (an error must not leave the loading screen up)
       addAhkButton();
       applyView(savedView); caretAtStart(); relabel();
