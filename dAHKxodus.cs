@@ -784,31 +784,40 @@ class MainForm : Form {
         catch (Exception ex) { Log("merge folder: " + ex.Message); }
     }
 
-    // A PDF per row: a window of its own opens each merged document and writes its pages (the page's PDF export),
-    // then closes; this window's status bar counts.
+    // A PDF per row (WritePdfsAsync); this window's status bar counts.
     async Task WriteMergedPdfsAsync(List<(byte[] bytes, string path)> items, string folder) {
-        var w = OpenWindow("", this);
-        var done = 0;
-        try {
-            await w.firstDocument.Task;
-            foreach (var (merged, path) in items) {
-                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
-                File.WriteAllBytes(temp, merged);
-                MergedFiles.Add(temp);
-                if (!await w.WaitForDocument(() => w.OpenFile(temp, quiet: true, asNew: true))) { Log("merge pdf: could not open row " + (done + 1)); break; }
-                if (!await w.ExportPdfAsync(path, quiet: true)) { Log("merge pdf: FAILED " + path); break; }
-                done++;
-                SendStatus(Lang.T("mergeData.pdfProgress", done, items.Count));
-            }
-        } catch (Exception ex) {
-            Log("merge pdf failed: " + ex);
-        } finally {
-            if (!w.IsDisposed) { w.closeConfirmed = true; w.Close(); }
-        }
+        var done = await WritePdfsAsync(items, (n, all) => SendStatus(Lang.T("mergeData.pdfProgress", n, all)));
         Log($"merge: {done} of {items.Count} PDF(s) written to {folder}");
         SendStatus(Lang.T("mergeData.written", done, folder));
         if (done < items.Count) MessageBox.Show(this, Lang.T("mergeData.pdfStopped", done, items.Count), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (done > 0) OpenFolder(folder);
+    }
+
+    /// PDFs of .docx files' bytes, each written to its path as File > Export to PDF writes one without markup (the pages
+    /// as the page view shows them): a window of its own opens each document in turn and writes it, then closes (its
+    /// hooks' Closing not run). progress: after each one, how many are done and of how many. How many were written: they
+    /// stop at the first that can't be opened or written (the log says which). For a mail merge's PDFs, and extensions'.
+    public async Task<int> WritePdfsAsync(IReadOnlyList<(byte[] bytes, string path)> items, Action<int, int>? progress = null) {
+        if (items.Count == 0) return 0;
+        var w = OpenWindow("", this);
+        var done = 0;
+        try {
+            await w.firstDocument.Task;
+            foreach (var (bytes, path) in items) {
+                var temp = Path.Combine(Path.GetTempPath(), $"dAHKxodus-merge-{Guid.NewGuid():N}.docx");
+                File.WriteAllBytes(temp, bytes);
+                MergedFiles.Add(temp);
+                if (!await w.WaitForDocument(() => w.OpenFile(temp, quiet: true, asNew: true))) { Log("pdf: could not open " + Path.GetFileName(path)); break; }
+                if (!await w.ExportPdfAsync(Path.GetFullPath(path), quiet: true)) { Log("pdf: FAILED " + path); break; }
+                done++;
+                progress?.Invoke(done, items.Count);
+            }
+        } catch (Exception ex) {
+            Log("pdfs failed: " + ex);
+        } finally {
+            if (!w.IsDisposed) { w.closeConfirmed = true; w.Close(); }
+        }
+        return done;
     }
 
     // File > Mail Merge...: this document's fields filled, as a new untitled document (this one stays as it is).
@@ -3134,6 +3143,22 @@ class MainForm : Form {
         _ = MeasureStartMacro(root);
         MeasureHotstrings();
         MeasureBlankFont();
+        _ = MeasureWritePdfs();
+    }
+
+    // (Measure runs) PDFs of documents' bytes (WritePdfsAsync, as an extension or a mail merge asks): each written, counted.
+    async Task MeasureWritePdfs() {
+        var folder = Path.Combine(dir, "logs", "measure-pdfs");
+        try {
+            Directory.CreateDirectory(folder);
+            foreach (var old in Directory.GetFiles(folder, "*.pdf")) File.Delete(old);
+            var blank = Templates.Blank("Times New Roman", 12);
+            var items = new List<(byte[], string)> { (blank, Path.Combine(folder, "one.pdf")), (blank, Path.Combine(folder, "two.pdf")) };
+            var counted = new List<int>();
+            var done = await WritePdfsAsync(items, (n, all) => counted.Add(n * 10 + all));
+            bool Pdf(string name) => File.Exists(Path.Combine(folder, name)) && File.ReadAllBytes(Path.Combine(folder, name)) is [0x25, 0x50, 0x44, 0x46, ..];
+            Log($"measure: write pdfs {(done == 2 && Pdf("one.pdf") && Pdf("two.pdf") && string.Join(",", counted) == "12,22" && await WritePdfsAsync(new List<(byte[], string)>()) == 0 ? "ok" : $"FAILED ({done}, {string.Join(",", counted)})")}");
+        } catch (Exception ex) { Log("measure: write pdfs FAILED (" + ex.Message + ")"); }
     }
 
     // (Measure runs) A blank document in the font and size Settings gives new documents: its defaults carry them.
