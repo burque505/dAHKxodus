@@ -3144,6 +3144,29 @@ class MainForm : Form {
         MeasureHotstrings();
         MeasureBlankFont();
         _ = MeasureWritePdfs();
+        MeasureFilePattern();
+    }
+
+    // (Measure runs) Mail merge's File names box: its example, its tip, the ▾ menu of the data's columns and the row's
+    // number, put in where the cursor is; the names a pattern makes.
+    void MeasureFilePattern() {
+        try {
+            using var dlg = new MergeDialog("Measure pattern.docx", new List<MergeFieldInfo>(), "Measure pattern");
+            dlg.UseData(new MergeTable { Name = "m", Columns = new() { "Last Name", "City" }, Rows = new() { new[] { "Smith", "Taos" } } });
+            var menu = dlg.PatternMenu();
+            var items = menu.Items.OfType<ToolStripMenuItem>().Select(i => i.Text).ToList();
+            dlg.PatternBox.Text = " letter";
+            dlg.PatternBox.SelectionStart = 0;
+            ((ToolStripMenuItem)menu.Items[0]).PerformClick();
+            menu.Dispose();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var row = new Dictionary<string, string> { ["Last Name"] = "Smith", ["City"] = "Taos" };
+            string name = Path.GetFileName(MergedFileName(Path.GetTempPath(), dlg.FilePattern, "T", row, 3, ".pdf", used));
+            bool ok = items.SequenceEqual(new[] { "Last Name", "City", Lang.T("mergeData.patternNumber") }) && dlg.FilePattern == "{Last Name} letter"
+                && dlg.PatternBox.PlaceholderText != "" && dlg.Tips.GetToolTip(dlg.PatternBox).Contains("{Column}") && dlg.Tips.GetToolTip(dlg.PatternBox).Contains("Measure pattern 1")
+                && name == "Smith letter.pdf";
+            Log($"measure: file pattern {(ok ? "ok" : $"FAILED ({string.Join("|", items)} / {dlg.FilePattern} / {name} / {dlg.Tips.GetToolTip(dlg.PatternBox)})")}");
+        } catch (Exception ex) { Log("measure: file pattern FAILED (" + ex.Message + ")"); }
     }
 
     // (Measure runs) PDFs of documents' bytes (WritePdfsAsync, as an extension or a mail merge asks): each written, counted.

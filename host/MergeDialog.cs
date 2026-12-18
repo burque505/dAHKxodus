@@ -92,6 +92,13 @@ public sealed class MergeDialog : Form {
     readonly ComboBox output = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
     readonly TextBox pattern = new() { Width = 220 };
     readonly Label patternLabel = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(12, 6, 4, 0) };
+    // (the data's columns and the row's number, put in the pattern where the cursor is)
+    readonly Button patternFields = new() { Text = "▾", Width = 28, AutoSize = false, Margin = new Padding(2, 0, 0, 0) };
+    readonly ToolTip tips = new();
+
+    internal TextBox PatternBox => pattern;
+    internal Button PatternFieldsButton => patternFields;
+    internal ToolTip Tips => tips;
 
     /// The values typed (or the row shown), by field name (a check box: True or False); set when the dialog closes
     /// with OK.
@@ -99,6 +106,31 @@ public sealed class MergeDialog : Form {
     /// With a data source: what to make, and (for files) the file name pattern ({Field}, {#} the row's number).
     public MergeOutput Output { get; private set; } = MergeOutput.CurrentRow;
     public string FilePattern => pattern.Text.Trim();
+
+    /// The ▾ menu beside File names: each of the data's columns, then the row's number; one chosen goes in as {Column}
+    /// ({#}) where the cursor is, replacing what is selected.
+    internal ContextMenuStrip PatternMenu() {
+        var menu = new ContextMenuStrip();
+        void Item(string text, string tag) {
+            var item = new ToolStripMenuItem(text);
+            item.Click += (s, e) => InsertInPattern(tag);
+            menu.Items.Add(item);
+        }
+        foreach (var column in data?.Columns ?? new()) Item(column, "{" + column + "}");
+        if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+        Item(Lang.T("mergeData.patternNumber"), "{#}");
+        return menu;
+    }
+
+    internal void UseData(MergeTable table) => SetData(table, "", "");    // (Measure runs)
+
+    internal void InsertInPattern(string tag) {
+        int at = pattern.SelectionStart;
+        pattern.SelectedText = tag;
+        pattern.SelectionStart = at + tag.Length;
+        pattern.SelectionLength = 0;
+        pattern.Focus();
+    }
     /// The rows to merge (data source, not CurrentRow): each one's values.
     public List<Dictionary<string, string>> Rows { get; } = new();
 
@@ -200,9 +232,20 @@ public sealed class MergeDialog : Form {
         output.SelectedIndex = 0;
         patternLabel.Text = Lang.T("mergeData.pattern");
         pattern.Text = Settings.Get("Merge Patterns", this.templateKey, "");
-        output.SelectedIndexChanged += (s, e) => patternLabel.Visible = pattern.Visible = output.SelectedIndex >= 2;
-        patternLabel.Visible = pattern.Visible = false;
-        outputRow.Controls.AddRange([new Label { Text = Lang.T("mergeData.output"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 6, 0) }, output, patternLabel, pattern]);
+        pattern.PlaceholderText = Lang.T("mergeData.patternExample");
+        patternFields.Height = pattern.PreferredHeight;
+        var patternTip = Lang.T("mergeData.patternTip", this.templateKey);
+        tips.SetToolTip(pattern, patternTip);
+        tips.SetToolTip(patternLabel, patternTip);
+        tips.SetToolTip(patternFields, Lang.T("mergeData.patternFieldsTip"));
+        patternFields.Click += (s, e) => {
+            var menu = PatternMenu();
+            menu.Closed += (s2, e2) => BeginInvoke(menu.Dispose);
+            menu.Show(patternFields, new Point(0, patternFields.Height));
+        };
+        output.SelectedIndexChanged += (s, e) => patternLabel.Visible = pattern.Visible = patternFields.Visible = output.SelectedIndex >= 2;
+        patternLabel.Visible = pattern.Visible = patternFields.Visible = false;
+        outputRow.Controls.AddRange([new Label { Text = Lang.T("mergeData.output"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 6, 0) }, output, patternLabel, pattern, patternFields]);
         var note = new Label {
             Text = Lang.T("merge.hint"), AutoSize = true, MaximumSize = new Size(620, 0),
             ForeColor = SystemColors.GrayText, Dock = DockStyle.Top, Margin = new Padding(0, 8, 0, 0),
