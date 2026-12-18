@@ -202,6 +202,7 @@ public sealed class MergeDialog : Form {
         top.Controls.AddRange([recordLabel, record, save, delete]);
         foreach (var name in MergeRecords.List()) record.Items.Add(name);
         record.SelectedIndexChanged += (s, e) => { if (record.SelectedItem is string name) Fill(MergeRecords.Load(name)); };
+        tips.SetToolTip(save, Lang.T("merge.saveTip"));
         save.Click += (s, e) => SaveRecord();
         delete.Click += (s, e) => DeleteRecord();
 
@@ -253,6 +254,7 @@ public sealed class MergeDialog : Form {
         var ok = new Button { Text = Lang.T("merge.ok"), DialogResult = DialogResult.OK, AutoSize = true, MinimumSize = new Size(88, 0) };
         var cancel = new Button { Text = Lang.T("settings.cancel"), DialogResult = DialogResult.Cancel, AutoSize = true, MinimumSize = new Size(88, 0) };
         var folder = new LinkLabel { Text = Lang.T("merge.folder"), AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 8, 0, 0) };
+        tips.SetToolTip(folder, Lang.T("merge.folderTip"));
         folder.LinkClicked += (s, e) => {
             try {
                 Directory.CreateDirectory(MergeRecords.Folder);

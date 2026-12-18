@@ -255,6 +255,8 @@
   "merge.ok": "Merge",
   "merge.hint": "A new document gets these values in place of the fields; this one stays as it is. Records keep values for next time.",
   "merge.folder": "Records folder",
+  "merge.saveTip": "Keeps the values typed under the name in Record, to fill this or another document with them later.",
+  "merge.folderTip": "Where saved records are kept (one .json file each). Merged files and PDFs go to the folder chosen after OK.",
   "merge.none": "This document has no merge fields, placeholders ({{Name}}, <<Name>>) or named content controls to fill.",
   "extension.failed": "\"{0}\" could not be completed: {1}",
   "merge.badName": "Type a name for the record in the Record box (letters, digits, spaces; no \\ / : * ? \" < > |).",

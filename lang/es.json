@@ -255,6 +255,8 @@
   "merge.ok": "Combinar",
   "merge.hint": "Un documento nuevo recibe estos valores en lugar de los campos; este queda como está. Los registros guardan valores para otra vez.",
   "merge.folder": "Carpeta de registros",
+  "merge.saveTip": "Guarda los valores escritos con el nombre de Registro, para llenar con ellos este u otro documento más adelante.",
+  "merge.folderTip": "Donde se guardan los registros (un archivo .json cada uno). Los archivos y PDF combinados van a la carpeta elegida después de Aceptar.",
   "merge.none": "Este documento no tiene campos de combinación, marcadores ({{Name}}, <<Name>>) ni controles de contenido con nombre que rellenar.",
   "extension.failed": "No se pudo completar «{0}»: {1}",
   "merge.badName": "Escriba un nombre para el registro en el cuadro Registro (letras, dígitos, espacios; sin \\ / : * ? \" < > |).",
