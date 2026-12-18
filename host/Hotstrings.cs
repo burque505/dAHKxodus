@@ -6,6 +6,9 @@
 //       Text   :opts:abbr::replacement          (sent by AutoHotkey; {Enter}, ^ ! + # are keys unless T or R)
 //       Code   :opts:abbr:: { code }            (any code: Run, FileMove, Doc calls ...); with X, :X:abbr::expression
 //       As written  AutoHotkey source copied in as it is: stacked hotstrings, their own options, functions, #HotIf
+//       Inserted as is  :opts:abbr:: { DaxInsert("text") }: the text exactly as written, nothing in it a key or AutoHotkey
+//              (Jinja's {{ }} and {% %}, quotes, ; and `): in dAHKxodus put in by the editor in one step (Doc.InsertText,
+//              each line a paragraph), elsewhere typed as it is (SendText); the ending character given back unless O
 //       an extension's kind (Hotstrings.AddKind, as dAHKxodus Pro's matter fields): a body that asks dAHKxodus for the
 //              text when typed (Doc.ExpandHotstring) and inserts it, giving back the ending character unless O
 //     Each one works everywhere or only while a dAHKxodus window (not one of its dialogs) is active (#HotIf). OK checks
@@ -24,8 +27,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-/// A hotstring of the list. Options: AutoHotkey's hotstring options ("*", "*?C", "X"). Kind: "text", "code" or an
-/// extension's. Inserts: the replacement text, the code, or what the extension's kind makes the text from. Everywhere:
+/// A hotstring of the list. Options: AutoHotkey's hotstring options ("*", "*?C", "X"). Kind: "text", "code", "script",
+/// "literal" (inserted as is) or an extension's. Inserts: the replacement text, the code, or what the extension's kind makes the text from. Everywhere:
 /// in any window (else only in dAHKxodus's; an extension's kind always only there).
 public sealed record Hotstring(bool On, string Abbreviation, string Options, string Kind, string Inserts, bool Everywhere = false);
 
@@ -56,15 +59,16 @@ static class Hotstrings {
         new("text", "", h => (h.Inserts, null)),
         new("code", "", h => (null, Lang.T("hot.codeRuns"))),
         new("script", "", h => (null, Lang.T("hot.scriptRuns"))),
+        new("literal", "", h => (h.Inserts, null)),
     };
 
-    /// The kinds: "text", "code" and "script" (AutoHotkey as written), then the extensions', in the order added.
+    /// The kinds: "text", "code", "script" (AutoHotkey as written) and "literal" (inserted as is), then the extensions', in the order added.
     public static IReadOnlyList<HotstringKind> Kinds { get { lock (kinds) return kinds.ToList(); } }
 
     /// Adds a kind of hotstring (or replaces the one of its name). Call it from DaxExtensions.Starting or Started.
     public static void AddKind(HotstringKind kind) {
         if (!Regex.IsMatch(kind.Name, "^[a-z][A-Za-z0-9]*$") || IsOwn(kind.Name))
-            throw new ArgumentException($"a hotstring kind's name is a word in lowerCamel, not \"text\", \"code\" or \"script\": \"{kind.Name}\"");
+            throw new ArgumentException($"a hotstring kind's name is a word in lowerCamel, not \"text\", \"code\", \"script\" or \"literal\": \"{kind.Name}\"");
         lock (kinds) {
             var i = kinds.FindIndex(k => k.Name == kind.Name);
             if (i >= 0) kinds[i] = kind; else kinds.Add(kind);
@@ -73,9 +77,9 @@ static class Hotstrings {
 
     public static HotstringKind? Kind(string name) { lock (kinds) return kinds.FirstOrDefault(k => k.Name == name); }
 
-    static bool IsOwn(string kind) => kind is "text" or "code" or "script";
+    static bool IsOwn(string kind) => kind is "text" or "code" or "script" or "literal";
 
-    public static string KindLabel(HotstringKind k) => k.Name switch { "text" => Lang.T("hot.kindText"), "code" => Lang.T("hot.kindCode"), "script" => Lang.T("hot.kindScript"), _ => k.Label };
+    public static string KindLabel(HotstringKind k) => k.Name switch { "text" => Lang.T("hot.kindText"), "code" => Lang.T("hot.kindCode"), "script" => Lang.T("hot.kindScript"), "literal" => Lang.T("hot.kindLiteral"), _ => k.Label };
 
     // ---- the list
 
@@ -185,6 +189,9 @@ static class Hotstrings {
 
     static string Quoted(string text) => "\"" + text.Replace("`", "``").Replace("\"", "`\"").Replace("\r", "`r").Replace("\n", "`n").Replace("\t", "`t") + "\"";
 
+    // (inserted as is: line breaks as `n, and ; escaped too, never a comment's start)
+    static string QuotedText(string text) => Quoted(text.Replace("\r\n", "\n").Replace('\r', '\n')).Replace(";", "`;");
+
     /// The list as an AutoHotkey script: the hotstrings that are on, those for everywhere first, then dAHKxodus's under
     /// #HotIf. lines: for each hotstring, the script's lines that are its own (first, last), to name it in an error.
     public static string Build(List<Hotstring> list, out List<(Hotstring H, int First, int Last)> lines) {
@@ -217,6 +224,19 @@ static class Hotstrings {
             "    }",
             "}",
             "",
+            "; inserted as is: in dAHKxodus by the editor, one step, each line a paragraph; elsewhere typed as it is",
+            "DaxInsert(text, omitEnd) {",
+            "    text .= omitEnd ? \"\" : A_EndChar",
+            "    if DaxWindow() {",
+            "        Doc.Window := WinActive(\"A\")",
+            "        try {",
+            "            Doc.InsertText(text)",
+            "            return",
+            "        }",
+            "    }",
+            "    SendText(text)",
+            "}",
+            "",
         };
         var spans = new List<(Hotstring H, int First, int Last)>();
         var on = list.Where(h => h.On).ToList();
@@ -232,6 +252,7 @@ static class Hotstrings {
             else {
                 sb.Add(head + " {");
                 if (h.Kind == "code") sb.AddRange(h.Inserts.Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Select(l => "    " + l));
+                else if (h.Kind == "literal") sb.Add($"    DaxInsert({QuotedText(h.Inserts)}, {(HasOption(h.Options, "O") ? "true" : "false")})");
                 else sb.Add($"    DaxExpand({Quoted(h.Abbreviation)}, {(HasOption(h.Options, "O") ? "true" : "false")})");
                 sb.Add("}");
             }
@@ -563,7 +584,7 @@ sealed class HotstringsDialog : Form {
         r.Cells["Abbreviation"].Value = h.Abbreviation;
         r.Cells["Options"].Value = h.Options;
         r.Cells["Kind"].Value = KindText(h.Kind);
-        r.Cells["Where"].Value = Lang.T(h.Everywhere && h.Kind is "text" or "code" or "script" ? "hot.whereAll" : "hot.whereDax");
+        r.Cells["Where"].Value = Lang.T(h.Everywhere && h.Kind is "text" or "code" or "script" or "literal" ? "hot.whereAll" : "hot.whereDax");
         var first = h.Inserts.Replace("\r\n", "\n").Split('\n');
         r.Cells["Inserts"].Value = first[0] + (first.Length > 1 ? " …" : "");
         loading = wasLoading;
@@ -605,11 +626,11 @@ sealed class HotstringsDialog : Form {
 
     void SyncTicks() { foreach (var (box, option) in ticks) box.Checked = Hotstrings.HasOption(Options.Text, option); }
 
-    // what the editor's parts mean for this kind: the replacement or the code; Everywhere only for text and code
+    // what the editor's parts mean for this kind: the replacement, the code or the text; Everywhere only for dAHKxodus's own kinds
     void ShowKind() {
         var k = SelectedKind();
-        bool own = k?.Name is "text" or "code" or "script" or null, script = k?.Name == "script";
-        insertsLabel.Text = Lang.T(script ? "hot.script" : k?.Name == "code" ? "hot.code" : k?.Name == "text" || k == null ? "hot.replacement" : "hot.makesText");
+        bool own = k?.Name is "text" or "code" or "script" or "literal" or null, script = k?.Name == "script";
+        insertsLabel.Text = Lang.T(script ? "hot.script" : k?.Name == "code" ? "hot.code" : k?.Name == "literal" ? "hot.literal" : k?.Name == "text" || k == null ? "hot.replacement" : "hot.makesText");
         abbrCaption.Text = Lang.T(script ? "hot.name" : "hot.abbr");
         Everywhere.Enabled = own;
         // (as written: its options are in its own lines)
