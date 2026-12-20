@@ -2943,7 +2943,8 @@ function caretAtStart() {
 document.addEventListener("mousedown", (e) => {
   if (e.button !== 0 || e.detail > 1 || e.shiftKey || !(e.target instanceof Element)) return;
   if (!e.target.closest("#app [data-dxr-surface]")) return;
-  if (e.target.closest('[contenteditable="true"], .docx-comment-gutter, .docx-hf-band, .docx-hf-body, [data-hf-label], button, input, select, textarea, a')) return;
+  // (a page's header or footer, [data-hf-page]: the click opens it there; the last page's footer is below the last paragraph)
+  if (e.target.closest('[contenteditable="true"], .docx-comment-gutter, .docx-hf-band, .docx-hf-body, [data-hf-label], [data-hf-page], button, input, select, textarea, a')) return;
   const last = bodyBlocks().pop();
   if (!last || e.clientY <= last.getBoundingClientRect().bottom) return;
   e.preventDefault();
