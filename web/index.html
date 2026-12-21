@@ -55,7 +55,8 @@
     html, body, #app { height: auto !important; overflow: visible !important; background: #fff !important; }
     #app .dxr { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
     #app .dxr-chrome, #app .dxr-rail, #app .dxr-hint, #app .dxr-pop, #app [data-dxr="loader"],
-    #app .docx-comment-gutter, #app .docx-comment-leaders, #app [data-docx-comment-panel] { display: none !important; }
+    #app .docx-comment-gutter, #app .docx-comment-leaders, #app [data-docx-comment-panel],
+    #app .dxr-ruler, #app .dxr-navpane { display: none !important; }
     #app .dxr-scroll { overflow: visible !important; height: auto !important; padding: 0 !important; background: none !important; }
     #app .dxr-surface, #app .docx-body-flow, #app .page-container {
       padding: 0 !important; margin: 0 !important; gap: 0 !important; background: none !important; display: block !important;
@@ -1849,7 +1850,8 @@ async function preparePrint(id) {
   try {
     if (!ribbon?.editor) throw new Error("nothing is open");
     if (!viewBeforePrint) viewBeforePrint = viewState();
-    applyView({ paginated: true, zoom: 1 });
+    // (formatting marks, the ruler and the side panes never print, as in Word: off for the print, back after it)
+    applyView({ paginated: true, zoom: 1, marks: false, ruler: false, nav: false, styles: false });
     // (the pages are laid out over a few frames; wait until their count stops changing, at most 3 s)
     const settle = async () => {
       let count = -1, until = performance.now() + 3000;
