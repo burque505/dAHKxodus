@@ -1842,7 +1842,8 @@ function relabel() {
   else document.documentElement.style.removeProperty("--docx-page-break");
 }
 
-// --- Printing and PDF: the host asks (preparePrint) and prints this page; the print CSS above shows the pages only.
+// --- Printing and PDF from the page view, when the export's pages (exportPages below) fail: the host asks
+// (preparePrint) and prints this page; the print CSS above shows the pages only.
 // Pages exist in page view only, and are measured at 100%: the view and zoom are set for it, and put back after
 // (printDone from the host, or the browser's afterprint when its print dialog closes).
 let viewBeforePrint = null;
@@ -1897,11 +1898,14 @@ function printDone() {
 }
 window.addEventListener("afterprint", () => printDone());
 
-// --- Export to PDF showing markup (Word's Save as PDF > "Document showing markup"): the engine's export
-// (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, with its tracked changes
-// marked as Word prints them and its comments in balloons beside each page (Word's All Markup print; a comment cut
+// --- Print and Export to PDF, the document or the document showing markup (Word's Save as PDF > Options): the
+// engine's export (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, as Word
+// lays it out: a paragraph runs on to the next page (the page view never splits one, and on a long document runs pages
+// longer than Word). The document has its tracked changes as accepted and no comments; showing markup, its changes are
+// marked as Word prints them and its comments are in balloons beside each page (Word's All Markup print; a comment cut
 // short there is printed in full on pages after the last, as Word's Print to PDF does) or listed after the text. The
-// host prints the standalone HTML it answers (markupHtml) to PDF; the editor's view is not touched.
+// host prints the standalone HTML it answers (exportHtml); the editor's view is not touched. The page view's own pages
+// (preparePrint above) are printed only when this fails.
 function markupCounts() {
   try {
     return { comments: ribbon?.editor?.listComments().length ?? 0, revisions: ribbon?.editor?.listRevisions().length ?? 0 };
@@ -1914,25 +1918,36 @@ const MARKUP_LAYOUTS = {
   endnotes: { commentProfile: "endnotes" },
 };
 let exportBrowser = null;
-async function exportMarkup(id, layout, title) {
+// layout: "" the document; "balloons" or "endnotes" showing markup; "view" as Word's Print: showing markup (in
+// follow's layout, the one last chosen for a PDF) while Review > Markup shows it and the document has some, else the
+// document. The answer names the layout used.
+async function exportPages(id, layout, title, follow) {
   try {
     if (!ribbon?.editor) throw new Error("nothing is open");
+    if (layout === "view") {
+      const marks = markupCounts();
+      layout = ribbon.editor.revisionsVisible && marks.comments + marks.revisions > 0 ? (MARKUP_LAYOUTS[follow] ? follow : "balloons") : "";
+    }
+    const markup = layout !== "";
+    // Word's "Update fields before printing": contents, cross-references and page references made current from pages
+    // laid out as these are (paragraphs split, changes drawn or not); no edit when the document has none to change.
+    ribbon.updateFields?.("all", { splitParagraphs: true, trackedChanges: markup });
     const bytes = ribbon.save();
     exportBrowser ??= await import("./node_modules/docxodus/dist/export-browser.bundle.js");
     const started = performance.now();
-    const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, {
+    const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, markup ? {
       reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
       // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
       ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
       title: title || "Document",
-    });
+    } : { reviewProfile: "final", commentProfile: "hidden", title: title || "Document" });
     // (the fonts warning comes with every export in a browser: it cannot name the font files it used)
     const warnings = result.warnings.filter((w) => w.code !== "font_environment_unverified").map((w) => `${w.code}: ${w.message}`);
-    post({ type: "markupHtml", id, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
+    post({ type: "exportHtml", id, layout, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
   } catch (err) {
     // (the export's own errors name their code and phase: "pagination_failure (pagination): ...")
     const what = err?.code && err?.phase ? `${err.code} (${err.phase}): ${err.message}` : String(err?.message ?? err);
-    post({ type: "markupHtml", id, error: what });
+    post({ type: "exportHtml", id, error: what });
   }
 }
 
@@ -3050,8 +3065,8 @@ host?.addEventListener("message", async (e) => {
       preparePrint(m.id);
     } else if (m.type === "printDone") {
       printDone();
-    } else if (m.type === "exportMarkup") {    // Export to PDF showing markup: the standalone pages for the host to print
-      exportMarkup(m.id, m.layout, m.title);
+    } else if (m.type === "exportPages") {    // Print, Export to PDF: the standalone pages for the host to print
+      exportPages(m.id, m.layout, m.title, m.follow);
     } else if (m.type === "snapshot") {
       snapshot(m.id);
     } else if (m.type === "status") {

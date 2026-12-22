@@ -40,7 +40,7 @@
 #load "host\Hotstrings.cs"
 #load "host\Snippets.cs"
 #load "host\PrintPages.cs"
-#load "host\MarkupPdf.cs"
+#load "host\PrintedPages.cs"
 #load "host\OpenDialog.cs"
 #load "host\Theme.cs"
 #load "host\Extensions.cs"
@@ -1769,9 +1769,9 @@ class MainForm : Form {
                     var printId = m.TryGetProperty("id", out var pid) && pid.ValueKind == JsonValueKind.Number ? pid.GetInt32() : 0;
                     if (pendingPrints.Remove(printId, out var printWaiter)) printWaiter.TrySetResult(m.Clone());
                     break;
-                case "markupHtml":    // the document's standalone export showing markup (ExportMarkupPdfAsync)
-                    var markupId = m.TryGetProperty("id", out var mid) && mid.ValueKind == JsonValueKind.Number ? mid.GetInt32() : 0;
-                    if (pendingMarkup.Remove(markupId, out var markupWaiter)) markupWaiter.TrySetResult(m.Clone());
+                case "exportHtml":    // the document's standalone export, its pages as Word lays them out (ExportPagesAsync)
+                    var exportId = m.TryGetProperty("id", out var eid) && eid.ValueKind == JsonValueKind.Number ? eid.GetInt32() : 0;
+                    if (pendingExports.Remove(exportId, out var exportWaiter)) exportWaiter.TrySetResult(m.Clone());
                     break;
                 case "closeRequest":    // File > Close: as the window's own close (asks to save a changed document)
                     BeginInvoke(Close);
@@ -1997,12 +1997,38 @@ class MainForm : Form {
         }
     }
 
-    // ---- Printing and PDF: the page view's pages, printed by WebView2 (the page's print CSS shows the pages only)
+    // ---- Printing and PDF: the engine's export of the document, its pages as Word lays them out (a paragraph runs on to
+    // the next page), shown and printed in a WebView2 of its own (host\PrintedPages.cs); the page view's pages, printed by
+    // WebView2 (the page's print CSS shows the pages only), only when the export fails.
 
     readonly Dictionary<int, TaskCompletionSource<JsonElement>> pendingPrints = new();
     int nextPrint;
-    readonly Dictionary<int, TaskCompletionSource<JsonElement>> pendingMarkup = new();
-    int nextMarkup;
+    readonly Dictionary<int, TaskCompletionSource<JsonElement>> pendingExports = new();
+    int nextExport;
+    bool printing;
+
+    // The export's pages: layout "" the document (tracked changes as accepted, no comments), "balloons" or "endnotes"
+    // showing markup, "view" as Word's Print (showing markup, in the layout last chosen for a PDF, while Review >
+    // Markup shows it and the document has some; else the document). The page updates the fields first, from pages
+    // laid out as these are. Null (and a log line) when it can't.
+    async Task<(string html, string layout, int pages, int ms)?> ExportPagesAsync(string layout) {
+        var id = ++nextExport;
+        var done = new TaskCompletionSource<JsonElement>();
+        pendingExports[id] = done;
+        var follow = Settings.Get("General", "PdfMarkup", "balloons") is "endnotes" ? "endnotes" : "balloons";
+        Send(new { type = "exportPages", id, layout, follow, title = Path.GetFileNameWithoutExtension(DocName) });
+        // (the export's own time limit is shorter: an answer, success or failure, comes before this)
+        var first = await Task.WhenAny(done.Task, Task.Delay(180_000));
+        pendingExports.Remove(id);
+        if (first != done.Task) { Log("export pages: the page did not answer in 180 s"); return null; }
+        var r = done.Task.Result;
+        if (r.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } message) { Log("export pages: the export failed: " + message); return null; }
+        if (r.TryGetProperty("warnings", out var warnings) && warnings.ValueKind == JsonValueKind.Array)
+            foreach (var w in warnings.EnumerateArray()) Log("export pages: " + w.GetString());
+        var html = r.TryGetProperty("html", out var h) ? h.GetString() ?? "" : "";
+        if (html == "") { Log("export pages: the page answered no pages"); return null; }
+        return (html, r.TryGetProperty("layout", out var l) ? l.GetString() ?? "" : layout, r.GetProperty("pages").GetInt32(), r.GetProperty("ms").GetInt32());
+    }
 
     // The page switches to page view at 100% and says the first page's size (inches), the count and every page's size
     // (points, "612x792,792x612"); null when it can't.
@@ -2023,34 +2049,70 @@ class MainForm : Form {
             r.TryGetProperty("sizes", out var sizes) ? sizes.GetString() ?? "" : "");
     }
 
-    // File > Print (Ctrl+P): the browser's print dialog, with its preview, printer and pages; the page puts its view
-    // back when the dialog closes (afterprint).
+    // File > Print (Ctrl+P): the export's pages as Word's Print gives them (showing markup when Review > Markup shows
+    // it), in the browser's print dialog, with its preview, printer and pages, over the window; pages of other paper
+    // sizes by PrintBySizeAsync. The page view's pages when the export fails.
     async void Print() {
-        if (asking || web.CoreWebView2 == null) return;
+        if (asking || printing || web.CoreWebView2 == null) return;
+        printing = true;
+        try {
+            var exported = await ExportPagesAsync("view");
+            if (exported is { } e && await PrintExportAsync(e.html, e.layout, e.ms)) return;
+            if (exported != null) Log("print: the export's pages could not be printed; the page view's pages instead");
+            await PrintPageViewAsync();
+        } finally { printing = false; }
+    }
+
+    // The export's pages printed; false when they could not be shown (the caller prints the page view's instead).
+    async Task<bool> PrintExportAsync(string html, string layout, int ms) {
+        var cover = new Panel { Visible = false, Bounds = web.Bounds, Anchor = web.Anchor, Dock = web.Dock };
+        web.Parent!.Controls.Add(cover);
+        try {
+            using var view = await PagesView.OpenAsync(await browser!, cover, html, Log);
+            Log($"print: {view.Pages} pages{(layout != "" ? $" showing markup ({layout})" : "")}, export {ms} ms, sizes {view.Sizes} pt");
+            var pages = PrintPages.Parse(view.Sizes);
+            if (pages.Count > 0 && !PrintPages.FitDefaultPaper(pages)) { await PrintBySizeAsync(view.Web, pages, pageView: false); return true; }
+            view.Show();
+            await view.PrintDialogAsync();
+            return true;
+        } catch (Exception ex) {
+            Log("print: " + ex.Message);
+            return false;
+        } finally {
+            web.Parent!.Controls.Remove(cover);
+            cover.Dispose();
+            web.Focus();
+        }
+    }
+
+    // The page view's pages (as before the export printed them): the page switches to page view at 100%, prints, and
+    // puts its view back when the dialog closes (afterprint).
+    async Task PrintPageViewAsync() {
         var size = await PreparePrintAsync();
         if (size == null) { MessageBox.Show(this, Lang.T("print.failed", DocName), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
         Log($"print: {size.Value.pages} pages, {size.Value.width} x {size.Value.height} in");
         // (pages that are not the printer's default paper, an envelope: each on paper of its size, as Word sends them)
         var pages = PrintPages.Parse(size.Value.sizes);
-        if (pages.Count > 0 && !PrintPages.FitDefaultPaper(pages)) { await PrintBySizeAsync(pages); return; }
+        if (pages.Count > 0 && !PrintPages.FitDefaultPaper(pages)) { await PrintBySizeAsync(web.CoreWebView2, pages, pageView: true); return; }
         web.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
     }
 
     // Print pages of their own paper sizes: the printer, copies and pages asked here, then a job for each run of pages
     // of one size, with that paper size (the driver picks its form of that size: Envelope #10 for a #10 envelope), no
-    // margins and none of the browser's headers and footers. The page's view is put back after.
-    async Task PrintBySizeAsync(List<(double w, double h)> pages) {
+    // margins and none of the browser's headers and footers. pageView: the editor's page view printed (target is its
+    // WebView2), whose view is put back after.
+    async Task PrintBySizeAsync(CoreWebView2 target, List<(double w, double h)> pages, bool pageView) {
         string printer;
         int copies, first, last;
         asking = true;
         try {
             using var dlg = new PrintPagesDialog(DocName, pages);
-            if (dlg.ShowDialog(this) != DialogResult.OK) { Send(new { type = "printDone" }); return; }
+            if (dlg.ShowDialog(this) != DialogResult.OK) { if (pageView) Send(new { type = "printDone" }); return; }
             (printer, copies, first, last) = (dlg.Printer, dlg.Copies, dlg.First, dlg.Last);
         } finally { asking = false; }
         var failed = new List<string>();
         foreach (var run in PrintPages.Runs(pages, first, last)) {
-            var settings = web.CoreWebView2.Environment.CreatePrintSettings();
+            var settings = target.Environment.CreatePrintSettings();
             settings.PrinterName = printer;
             settings.Copies = copies;
             settings.PageRanges = $"{run.first}-{run.last}";
@@ -2073,14 +2135,14 @@ class MainForm : Form {
                 settings.PageHeight = Math.Max(wIn, hIn);
             }
             CoreWebView2PrintStatus status;
-            try { status = await web.CoreWebView2.PrintAsync(settings); }
+            try { status = await target.PrintAsync(settings); }
             catch (Exception ex) { Log("print: " + ex.Message); status = CoreWebView2PrintStatus.OtherError; }
             finally { paper?.Dispose(); }
             Log($"print: pages {run.first}-{run.last}, {PrintPages.Name((run.w, run.h))}, on {printer} " +
                 (paper != null ? $"as its form {form!.Value.name} ({form.Value.kind})" : form != null ? $"(its form {form.Value.name} could not be set: a custom size)" : "(no form of that size: a custom size)") + $": {status}");
             if (status != CoreWebView2PrintStatus.Succeeded) failed.Add($"{run.first}-{run.last} ({status})");
         }
-        Send(new { type = "printDone" });
+        if (pageView) Send(new { type = "printDone" });
         if (failed.Count > 0)
             MessageBox.Show(this, Lang.T("printPages.failed", printer, string.Join(", ", failed)), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         else SendStatus(Lang.T("printPages.sent", printer));
@@ -2128,11 +2190,12 @@ class MainForm : Form {
     }
 
     // Quiet (a script's Doc.ExportPdf): no message, no measure check; the result says whether the PDF was written.
-    // markup: "" for the page view's pages; "balloons" or "endnotes" for the document showing markup (MarkupPdf).
+    // markup: "" for the document; "balloons" or "endnotes" for the document showing markup (host\PrintedPages.cs).
     // marks: the document's comments and tracked changes (File > Export to PDF): with any, the user is asked which,
-    // after the file name, as Word's Save as PDF > Options asks.
+    // after the file name, as Word's Save as PDF > Options asks. The pages are the export's, as Word lays them out; the
+    // document's are the page view's only when the export fails.
     async Task<bool> ExportPdfAsync(string? path, bool quiet = false, string markup = "", (int comments, int revisions) marks = default) {
-        if (asking || web.CoreWebView2 == null) return false;
+        if (asking || printing || web.CoreWebView2 == null) return false;
         if (path == null) {
             asking = true;
             try {
@@ -2150,14 +2213,45 @@ class MainForm : Form {
                 }
             } finally { asking = false; }
         }
-        if (markup != "") {
-            var written = await ExportMarkupPdfAsync(path, markup);
-            if (written) _ = RunHookAsync(HookEvent.PdfExported, path);
-            if (quiet || measureOut != "") return written;
-            if (written) SendStatus(Lang.T("print.pdfSaved", path));
-            else MessageBox.Show(this, Lang.T("print.pdfFailed", path), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return written;
+        printing = true;
+        (bool ok, int pages, string sizes) written;
+        try {
+            written = await ExportedPdfAsync(path, markup);
+            // (the document when the export fails: the page view's pages, as before the export printed them)
+            if (!written.ok && markup == "") {
+                Log("pdf: the export's pages could not be printed; the page view's pages instead");
+                written = await PageViewPdfAsync(path);
+            }
+        } finally { printing = false; }
+        if (written.ok) _ = RunHookAsync(HookEvent.PdfExported, path);
+        if (quiet) return written.ok;
+        if (measureOut != "") { MeasurePdf(path, written.ok, written.pages, written.sizes); return written.ok; }
+        if (written.ok) SendStatus(Lang.T("print.pdfSaved", path));
+        else MessageBox.Show(this, Lang.T("print.pdfFailed", path), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        return written.ok;
+    }
+
+    // The export's pages as a PDF (layout: "" the document, "balloons" or "endnotes" showing markup), printed in a
+    // hidden WebView2 of its own; the editor's view is not touched. Not ok (and a log line) when it can't. pages, sizes:
+    // the export's, which the PDF must have (MeasurePdf).
+    async Task<(bool ok, int pages, string sizes)> ExportedPdfAsync(string path, string layout) {
+        var exported = await ExportPagesAsync(layout);
+        if (exported is not { } e) return (false, 0, "");
+        var clock = Stopwatch.StartNew();
+        try {
+            using var view = await PagesView.OpenAsync(await browser!, this, e.html, Log);
+            await view.PdfAsync(path);
+            Log($"pdf: written {Path.GetFileName(path)}{(layout != "" ? $" showing markup ({layout})" : "")}: export {e.ms} ms, " +
+                $"{e.pages} pages; printed {view.Pages} pages in {clock.ElapsedMilliseconds} ms ({new FileInfo(path).Length:N0} bytes, {view.Sizes} pt)");
+            return (true, view.Pages, view.Sizes);
+        } catch (Exception ex) {
+            Log("pdf: printing the export failed: " + ex.Message);
+            return (false, 0, "");
         }
+    }
+
+    // The page view's pages as a PDF (the page switches to page view at 100% and back after).
+    async Task<(bool ok, int pages, string sizes)> PageViewPdfAsync(string path) {
         var size = await PreparePrintAsync();
         var ok = false;
         try {
@@ -2176,49 +2270,14 @@ class MainForm : Form {
                     settings.ShouldPrintHeaderAndFooter = false;
                     ok = await web.CoreWebView2.PrintToPdfAsync(path, settings);
                 }
-                Log($"pdf: {(ok ? "written" : "FAILED")} {Path.GetFileName(path)} by {how} ({(File.Exists(path) ? new FileInfo(path).Length : 0):N0} bytes, {size.Value.pages} pages, {size.Value.sizes} pt, {clock.ElapsedMilliseconds} ms)");
+                Log($"pdf: {(ok ? "written" : "FAILED")} {Path.GetFileName(path)} from the page view by {how} ({(File.Exists(path) ? new FileInfo(path).Length : 0):N0} bytes, {size.Value.pages} pages, {size.Value.sizes} pt, {clock.ElapsedMilliseconds} ms)");
             }
         } catch (Exception ex) {
             Log("pdf failed: " + ex.Message);
         } finally {
             Send(new { type = "printDone" });
         }
-        if (ok) _ = RunHookAsync(HookEvent.PdfExported, path);
-        if (quiet) return ok;
-        if (measureOut != "") { MeasurePdf(path, ok, size?.pages ?? 0, size?.sizes ?? ""); return ok; }
-        if (ok) SendStatus(Lang.T("print.pdfSaved", path));
-        else MessageBox.Show(this, Lang.T("print.pdfFailed", path), "dAHKxodus", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        return ok;
-    }
-
-    // The document showing markup as a PDF: the page's standalone export of it (markupHtml: comments in balloons or
-    // after the text, changes marked), printed in a WebView2 of its own (MarkupPdf). False (and a log line) when it
-    // can't; the editor's view is not touched either way.
-    async Task<bool> ExportMarkupPdfAsync(string path, string layout) {
-        var id = ++nextMarkup;
-        var done = new TaskCompletionSource<JsonElement>();
-        pendingMarkup[id] = done;
-        Send(new { type = "exportMarkup", id, layout, title = Path.GetFileNameWithoutExtension(DocName) });
-        // (the export's own time limit is shorter: an answer, success or failure, comes before this)
-        var first = await Task.WhenAny(done.Task, Task.Delay(180_000));
-        pendingMarkup.Remove(id);
-        if (first != done.Task) { Log("pdf markup: the page did not answer in 180 s"); return false; }
-        var r = done.Task.Result;
-        if (r.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } message) { Log("pdf markup: the export failed: " + message); return false; }
-        if (r.TryGetProperty("warnings", out var warnings) && warnings.ValueKind == JsonValueKind.Array)
-            foreach (var w in warnings.EnumerateArray()) Log("pdf markup: " + w.GetString());
-        var html = r.TryGetProperty("html", out var h) ? h.GetString() ?? "" : "";
-        if (html == "") { Log("pdf markup: the page answered no pages"); return false; }
-        var clock = Stopwatch.StartNew();
-        try {
-            var pages = await MarkupPdf.PrintAsync(await browser!, Handle, html, path, Log);
-            Log($"pdf: written {Path.GetFileName(path)} showing markup ({layout}): export {r.GetProperty("ms").GetInt32()} ms, " +
-                $"{r.GetProperty("pages").GetInt32()} pages; printed {pages} pages in {clock.ElapsedMilliseconds} ms ({new FileInfo(path).Length:N0} bytes)");
-            return true;
-        } catch (Exception ex) {
-            Log("pdf markup: printing failed: " + ex.Message);
-            return false;
-        }
+        return (ok, size?.pages ?? 0, size?.sizes ?? "");
     }
 
     // The PDF through the DevTools protocol (Page.printToPDF), which gives each page the size of its @page box
@@ -2244,15 +2303,15 @@ class MainForm : Form {
         }
     }
 
-    // (measure runs) The PDF is a PDF, with as many pages as the page view has, each the size of its page there
-    // (points, rounded: the PDF's MediaBoxes in page order).
+    // (measure runs) The PDF is a PDF, with as many pages as were printed (the export's, or the page view's when the
+    // export failed), each the size of its page there (points, rounded: the PDF's MediaBoxes in page order).
     void MeasurePdf(string path, bool ok, int pages, string sizes) {
         var text = File.Exists(path) ? System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)) : "";
         var inPdf = System.Text.RegularExpressions.Regex.Matches(text, @"/Type\s*/Page[^s]").Count;
         var boxes = string.Join(",", System.Text.RegularExpressions.Regex.Matches(text, @"/MediaBox\s*\[\s*[-\d.]+\s+[-\d.]+\s+([-\d.]+)\s+([-\d.]+)\s*\]")
             .Select(b => $"{Math.Round(double.Parse(b.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))}x{Math.Round(double.Parse(b.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))}"));
         var good = ok && text.StartsWith("%PDF-") && inPdf == pages && pages > 0 && boxes == sizes;
-        Log($"measure: pdf {(good ? "ok" : "FAILED")} ({inPdf} pages in the PDF, {pages} in the page view; sizes in the PDF {boxes}, in the page view {sizes})");
+        Log($"measure: pdf {(good ? "ok" : "FAILED")} ({inPdf} pages in the PDF, {pages} printed; sizes in the PDF {boxes}, printed {sizes})");
         Send(new { type = "measureReply", what = "pdf", ok = good });
     }
 
@@ -2532,7 +2591,7 @@ class MainForm : Form {
             case "exportPdf":
                 NotAsking();
                 var markup = OptArg("markup") ?? "";
-                if (markup != "" && !MarkupPdf.Layouts.Contains(markup, StringComparer.OrdinalIgnoreCase))
+                if (markup != "" && !PrintedPages.Layouts.Contains(markup, StringComparer.OrdinalIgnoreCase))
                     throw new ScriptError("bad_arguments", $"exportPdf: markup is \"balloons\" or \"endnotes\", not \"{markup}\"");
                 return Ok(await ExportPdfAsync(Path.GetFullPath(Arg("path")), quiet: true, markup: markup.ToLowerInvariant()));
             case "saveCopy":
