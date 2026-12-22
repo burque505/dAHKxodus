@@ -11,6 +11,8 @@
 // the layout: pictures, text boxes, header variants), so it opens with its text rather than not at all.
 // What the file is comes from its first bytes, not its name: a ".doc" is often really an RTF file (WordPad and many
 // programs saved RTF under .doc) or a .docx renamed.
+// An extension's converter for the file's kind (MainForm.AddImporter, host\Extensions.cs) is tried first; when it gives
+// nothing, the converters above do as they would without it.
 using System.IO.Compression;
 using System.Xml.Linq;
 using Docxodus;
@@ -40,13 +42,40 @@ public static class Import {
 
     /// The file's content as .docx bytes. Throws ImportException when it can't be converted.
     public static byte[] ToDocx(byte[] bytes) {
-        switch (KindOf(bytes)) {
+        var kind = KindOf(bytes);
+        if (kind is not (Kind.Docx or Kind.Unknown) && ByExtension(kind, bytes) is { } converted) return Order(converted);
+        switch (kind) {
             case Kind.Docx: return bytes;    // (a .docx under another name)
             case Kind.Doc: return Order(FromDoc(bytes));
             case Kind.Rtf: return Order(FromRtf(bytes));
             case Kind.Odt: return FromOdt(bytes);
             default: throw new ImportException("import.unknown");
         }
+    }
+
+    // The converters extensions added (MainForm.AddImporter), in the order added; read from any thread.
+    static volatile ExtensionImporter[] importers = [];
+
+    /// Adds an extension's converter, or replaces the one with its name (MainForm.AddImporter).
+    internal static void AddImporter(ExtensionImporter importer) {
+        lock (typeof(Import)) importers = [.. importers.Where(i => i.Name != importer.Name), importer];
+    }
+
+    // The first extension's converter for the kind that gives a .docx; null when none does (each failure logged).
+    static byte[]? ByExtension(Kind kind, byte[] bytes) {
+        foreach (var importer in importers.Where(i => i.Kinds.Contains(kind))) {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try {
+                if (importer.Convert(bytes) is { } docx && KindOf(docx) == Kind.Docx) {
+                    MainForm.Log($"import: converted by {importer.Name} ({docx.Length:N0} bytes, {clock.ElapsedMilliseconds} ms)");
+                    return docx;
+                }
+                MainForm.Log($"import: {importer.Name} gave no .docx ({clock.ElapsedMilliseconds} ms); dAHKxodus's own converters instead");
+            } catch (Exception ex) {
+                MainForm.Log($"import: {importer.Name} failed ({ex.GetType().Name}: {ex.Message}); dAHKxodus's own converters instead");
+            }
+        }
+        return null;
     }
 
     // An OpenDocument text (or text template) package: its mimetype entry says so (ODF puts it first, unpacked).

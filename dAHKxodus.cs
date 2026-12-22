@@ -1057,6 +1057,14 @@ class MainForm : Form {
         Everywhere(w => { w.SendMergeSources(); w.SendMergeColumns(); });
     }
 
+    /// Adds a converter for older formats (host\Extensions.cs), tried before dAHKxodus's own (host\Import.cs), or
+    /// replaces the one with its name. Call it from DaxExtensions.Started, as AddCommand.
+    public static void AddImporter(ExtensionImporter importer) {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(importer.Name, "^[a-z][A-Za-z0-9]*$"))
+            throw new ArgumentException($"an importer's name is a word in lowerCamel (myImporter), not \"{importer.Name}\"");
+        Import.AddImporter(importer);
+    }
+
     /// An extension's sources answer otherwise now (their tables, rows or fallback): the Merge Fields pane of every
     /// window reads its data again.
     public static void MergeSourcesChanged() => Everywhere(w => w.SendMergeColumns());
