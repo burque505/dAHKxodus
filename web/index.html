@@ -116,17 +116,19 @@ const toB64 = (bytes) => {
 const fromB64 = (b64) => Uint8Array.fromBase64 ? Uint8Array.fromBase64(b64) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 // --- The native engine: the editing session runs in the host (.NET), not in this page's WASM runtime.
-// Returns an object with the same functions as the WASM export DocxSessionBridge, each a synchronous call to the
-// host's engine object (dAHKxodus.cs, EngineHost), or null when the host has none. The host's manifest gives
-// every method's parameter and return types: bytes cross as base64, a null result or an exception as "\0..." text.
-function nativeSessionBridge() {
+// Returns an object with the same functions as the WASM export cls (DocxSessionBridge; DocumentConverter and
+// DocxDiffBridge for Print and Export to PDF), each a synchronous call to the host's engine object (dAHKxodus.cs,
+// EngineHost), or null when the host has none. The host's manifest gives every method's parameter and return types:
+// bytes cross as base64, a null result or an exception as "\0..." text.
+let engineManifest = null;
+function nativeBridgeOf(cls) {
   const engine = host?.hostObjects?.sync?.engine;
   if (!engine) return null;
-  const manifest = JSON.parse(engine.Manifest());
+  engineManifest ??= JSON.parse(engine.Manifest());
   const bridge = {};
-  for (const [method, sig] of Object.entries(manifest)) {
-    const [cls, name] = method.split(".");
-    if (cls !== "DocxSessionBridge") continue;
+  for (const [method, sig] of Object.entries(engineManifest)) {
+    const [owner, name] = method.split(".");
+    if (owner !== cls) continue;
     const bytesAt = sig.p.map((t) => t.startsWith("bytes"));
     const ret = sig.r.replace("?", "");
     bridge[name] = (...args) => {
@@ -151,6 +153,7 @@ function nativeSessionBridge() {
   }
   return bridge;
 }
+const nativeSessionBridge = () => nativeBridgeOf("DocxSessionBridge");
 
 // ?verify=1 (DAHKXODUS_VERIFY=1): every session call runs on the native engine AND on the page's WASM engine, which
 // holds a twin of each session; the editor gets the native answer, and the two answers are compared. A test of the
@@ -1905,7 +1908,9 @@ window.addEventListener("afterprint", () => printDone());
 // marked as Word prints them and its comments are in balloons beside each page (Word's All Markup print; a comment cut
 // short there is printed in full on pages after the last, as Word's Print to PDF does) or listed after the text. The
 // host prints the standalone HTML it answers (exportHtml); the editor's view is not touched. The page view's own pages
-// (preparePrint above) are printed only when this fails.
+// (preparePrint above) are printed only when this fails. The host's native engine converts, as it runs the session, so
+// the export starts no WASM (the no-WASM installers have none); its own WASM worker only with ?engine=wasm, or with a
+// host engine that lacks the calls (an older one).
 function markupCounts() {
   try {
     return { comments: ribbon?.editor?.listComments().length ?? 0, revisions: ribbon?.editor?.listRevisions().length ?? 0 };
@@ -1918,6 +1923,18 @@ const MARKUP_LAYOUTS = {
   endnotes: { commentProfile: "endnotes" },
 };
 let exportBrowser = null;
+let exportRuntime;
+function nativeExportRuntime() {
+  if (exportRuntime === undefined) {
+    const converter = nativeBridge ? nativeBridgeOf("DocumentConverter") : null;
+    const diff = converter ? nativeBridgeOf("DocxDiffBridge") : null;
+    exportRuntime = converter?.ConvertDocxToHtmlComplete && diff?.AcceptRevisions
+      ? exportBrowser.exportRuntimeFromBridges({ DocumentConverter: converter, DocxDiffBridge: diff }, "dAHKxodus native engine")
+      : null;
+    if (!exportRuntime) post({ type: "log", text: "export: converting with the WASM worker (" + (nativeBridge ? "the host's engine lacks the calls" : "no native session") + ")" });
+  }
+  return exportRuntime;
+}
 // layout: "" the document; "balloons" or "endnotes" showing markup; "view" as Word's Print: showing markup (in
 // follow's layout, the one last chosen for a PDF) while Review > Markup shows it and the document has some, else the
 // document. The answer names the layout used.
@@ -1934,13 +1951,17 @@ async function exportPages(id, layout, title, follow) {
     ribbon.updateFields?.("all", { splitParagraphs: true, trackedChanges: markup });
     const bytes = ribbon.save();
     exportBrowser ??= await import("./node_modules/docxodus/dist/export-browser.bundle.js");
+    const runtime = nativeExportRuntime();
     const started = performance.now();
-    const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, markup ? {
-      reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
-      // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
-      ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
+    const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, {
+      ...(markup ? {
+        reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
+        // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
+        ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
+      } : { reviewProfile: "final", commentProfile: "hidden" }),
       title: title || "Document",
-    } : { reviewProfile: "final", commentProfile: "hidden", title: title || "Document" });
+      ...(runtime ? { runtime } : {}),
+    });
     // (the fonts warning comes with every export in a browser: it cannot name the font files it used)
     const warnings = result.warnings.filter((w) => w.code !== "font_environment_unverified").map((w) => `${w.code}: ${w.message}`);
     post({ type: "exportHtml", id, layout, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
