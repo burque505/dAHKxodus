@@ -55,7 +55,8 @@
     html, body, #app { height: auto !important; overflow: visible !important; background: #fff !important; }
     #app .dxr { display: block !important; height: auto !important; overflow: visible !important; background: #fff !important; }
     #app .dxr-chrome, #app .dxr-rail, #app .dxr-hint, #app .dxr-pop, #app [data-dxr="loader"],
-    #app .docx-comment-gutter, #app .docx-comment-leaders, #app [data-docx-comment-panel] { display: none !important; }
+    #app .docx-comment-gutter, #app .docx-comment-leaders, #app [data-docx-comment-panel],
+    #app .dxr-ruler, #app .dxr-navpane { display: none !important; }
     #app .dxr-scroll { overflow: visible !important; height: auto !important; padding: 0 !important; background: none !important; }
     #app .dxr-surface, #app .docx-body-flow, #app .page-container {
       padding: 0 !important; margin: 0 !important; gap: 0 !important; background: none !important; display: block !important;
@@ -115,17 +116,19 @@ const toB64 = (bytes) => {
 const fromB64 = (b64) => Uint8Array.fromBase64 ? Uint8Array.fromBase64(b64) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 // --- The native engine: the editing session runs in the host (.NET), not in this page's WASM runtime.
-// Returns an object with the same functions as the WASM export DocxSessionBridge, each a synchronous call to the
-// host's engine object (dAHKxodus.cs, EngineHost), or null when the host has none. The host's manifest gives
-// every method's parameter and return types: bytes cross as base64, a null result or an exception as "\0..." text.
-function nativeSessionBridge() {
+// Returns an object with the same functions as the WASM export cls (DocxSessionBridge; DocumentConverter and
+// DocxDiffBridge for Print and Export to PDF), each a synchronous call to the host's engine object (dAHKxodus.cs,
+// EngineHost), or null when the host has none. The host's manifest gives every method's parameter and return types:
+// bytes cross as base64, a null result or an exception as "\0..." text.
+let engineManifest = null;
+function nativeBridgeOf(cls) {
   const engine = host?.hostObjects?.sync?.engine;
   if (!engine) return null;
-  const manifest = JSON.parse(engine.Manifest());
+  engineManifest ??= JSON.parse(engine.Manifest());
   const bridge = {};
-  for (const [method, sig] of Object.entries(manifest)) {
-    const [cls, name] = method.split(".");
-    if (cls !== "DocxSessionBridge") continue;
+  for (const [method, sig] of Object.entries(engineManifest)) {
+    const [owner, name] = method.split(".");
+    if (owner !== cls) continue;
     const bytesAt = sig.p.map((t) => t.startsWith("bytes"));
     const ret = sig.r.replace("?", "");
     bridge[name] = (...args) => {
@@ -150,6 +153,7 @@ function nativeSessionBridge() {
   }
   return bridge;
 }
+const nativeSessionBridge = () => nativeBridgeOf("DocxSessionBridge");
 
 // ?verify=1 (DAHKXODUS_VERIFY=1): every session call runs on the native engine AND on the page's WASM engine, which
 // holds a twin of each session; the editor gets the native answer, and the two answers are compared. A test of the
@@ -1841,7 +1845,8 @@ function relabel() {
   else document.documentElement.style.removeProperty("--docx-page-break");
 }
 
-// --- Printing and PDF: the host asks (preparePrint) and prints this page; the print CSS above shows the pages only.
+// --- Printing and PDF from the page view, when the export's pages (exportPages below) fail: the host asks
+// (preparePrint) and prints this page; the print CSS above shows the pages only.
 // Pages exist in page view only, and are measured at 100%: the view and zoom are set for it, and put back after
 // (printDone from the host, or the browser's afterprint when its print dialog closes).
 let viewBeforePrint = null;
@@ -1849,7 +1854,8 @@ async function preparePrint(id) {
   try {
     if (!ribbon?.editor) throw new Error("nothing is open");
     if (!viewBeforePrint) viewBeforePrint = viewState();
-    applyView({ paginated: true, zoom: 1 });
+    // (formatting marks, the ruler and the side panes never print, as in Word: off for the print, back after it)
+    applyView({ paginated: true, zoom: 1, marks: false, ruler: false, nav: false, styles: false });
     // (the pages are laid out over a few frames; wait until their count stops changing, at most 3 s)
     const settle = async () => {
       let count = -1, until = performance.now() + 3000;
@@ -1895,11 +1901,16 @@ function printDone() {
 }
 window.addEventListener("afterprint", () => printDone());
 
-// --- Export to PDF showing markup (Word's Save as PDF > "Document showing markup"): the engine's export
-// (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, with its tracked changes
-// marked as Word prints them and its comments in balloons beside each page (Word's All Markup print; a comment cut
+// --- Print and Export to PDF, the document or the document showing markup (Word's Save as PDF > Options): the
+// engine's export (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, as Word
+// lays it out: a paragraph runs on to the next page (the page view never splits one, and on a long document runs pages
+// longer than Word). The document has its tracked changes as accepted and no comments; showing markup, its changes are
+// marked as Word prints them and its comments are in balloons beside each page (Word's All Markup print; a comment cut
 // short there is printed in full on pages after the last, as Word's Print to PDF does) or listed after the text. The
-// host prints the standalone HTML it answers (markupHtml) to PDF; the editor's view is not touched.
+// host prints the standalone HTML it answers (exportHtml); the editor's view is not touched. The page view's own pages
+// (preparePrint above) are printed only when this fails. The host's native engine converts, as it runs the session, so
+// the export starts no WASM (the no-WASM installers have none); its own WASM worker only with ?engine=wasm, or with a
+// host engine that lacks the calls (an older one).
 function markupCounts() {
   try {
     return { comments: ribbon?.editor?.listComments().length ?? 0, revisions: ribbon?.editor?.listRevisions().length ?? 0 };
@@ -1912,25 +1923,52 @@ const MARKUP_LAYOUTS = {
   endnotes: { commentProfile: "endnotes" },
 };
 let exportBrowser = null;
-async function exportMarkup(id, layout, title) {
+let exportRuntime;
+function nativeExportRuntime() {
+  if (exportRuntime === undefined) {
+    const converter = nativeBridge ? nativeBridgeOf("DocumentConverter") : null;
+    const diff = converter ? nativeBridgeOf("DocxDiffBridge") : null;
+    exportRuntime = converter?.ConvertDocxToHtmlComplete && diff?.AcceptRevisions
+      ? exportBrowser.exportRuntimeFromBridges({ DocumentConverter: converter, DocxDiffBridge: diff }, "dAHKxodus native engine")
+      : null;
+    if (!exportRuntime) post({ type: "log", text: "export: converting with the WASM worker (" + (nativeBridge ? "the host's engine lacks the calls" : "no native session") + ")" });
+  }
+  return exportRuntime;
+}
+// layout: "" the document; "balloons" or "endnotes" showing markup; "view" as Word's Print: showing markup (in
+// follow's layout, the one last chosen for a PDF) while Review > Markup shows it and the document has some, else the
+// document. The answer names the layout used.
+async function exportPages(id, layout, title, follow) {
   try {
     if (!ribbon?.editor) throw new Error("nothing is open");
+    if (layout === "view") {
+      const marks = markupCounts();
+      layout = ribbon.editor.revisionsVisible && marks.comments + marks.revisions > 0 ? (MARKUP_LAYOUTS[follow] ? follow : "balloons") : "";
+    }
+    const markup = layout !== "";
+    // Word's "Update fields before printing": contents, cross-references and page references made current from pages
+    // laid out as these are (paragraphs split, changes drawn or not); no edit when the document has none to change.
+    ribbon.updateFields?.("all", { splitParagraphs: true, trackedChanges: markup });
     const bytes = ribbon.save();
     exportBrowser ??= await import("./node_modules/docxodus/dist/export-browser.bundle.js");
+    const runtime = nativeExportRuntime();
     const started = performance.now();
     const result = await exportBrowser.convertDocxToPaginatedHtml(bytes, {
-      reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
-      // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
-      ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
+      ...(markup ? {
+        reviewProfile: "markup", markupPresentation: "word", ...(MARKUP_LAYOUTS[layout] ?? MARKUP_LAYOUTS.balloons),
+        // Word's words (balloon labels, formatting wording, the comment list) in the user's language: lang\<code>.markup.json
+        ...(ui.markup && Object.keys(ui.markup).length ? { markupTexts: ui.markup } : {}),
+      } : { reviewProfile: "final", commentProfile: "hidden" }),
       title: title || "Document",
+      ...(runtime ? { runtime } : {}),
     });
     // (the fonts warning comes with every export in a browser: it cannot name the font files it used)
     const warnings = result.warnings.filter((w) => w.code !== "font_environment_unverified").map((w) => `${w.code}: ${w.message}`);
-    post({ type: "markupHtml", id, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
+    post({ type: "exportHtml", id, layout, html: result.html, pages: result.pageCount, ms: Math.round(performance.now() - started), warnings });
   } catch (err) {
     // (the export's own errors name their code and phase: "pagination_failure (pagination): ...")
     const what = err?.code && err?.phase ? `${err.code} (${err.phase}): ${err.message}` : String(err?.message ?? err);
-    post({ type: "markupHtml", id, error: what });
+    post({ type: "exportHtml", id, error: what });
   }
 }
 
@@ -3048,8 +3086,8 @@ host?.addEventListener("message", async (e) => {
       preparePrint(m.id);
     } else if (m.type === "printDone") {
       printDone();
-    } else if (m.type === "exportMarkup") {    // Export to PDF showing markup: the standalone pages for the host to print
-      exportMarkup(m.id, m.layout, m.title);
+    } else if (m.type === "exportPages") {    // Print, Export to PDF: the standalone pages for the host to print
+      exportPages(m.id, m.layout, m.title, m.follow);
     } else if (m.type === "snapshot") {
       snapshot(m.id);
     } else if (m.type === "status") {

@@ -337,7 +337,7 @@
   "print.pdfFailed": "dAHKxodus could not write the PDF {0}.",
   "pdfMarkup.title": "Export {0} to PDF",
   "pdfMarkup.note": "This document has markup: comments ({0}) and tracked changes ({1}). What should the PDF show?",
-  "pdfMarkup.document": "Document: the pages as the page view shows them, without comments",
+  "pdfMarkup.document": "Document: tracked changes as accepted, without comments",
   "pdfMarkup.markup": "Document showing markup: tracked changes marked, and the comments",
   "pdfMarkup.balloons": "in balloons beside each page, as Word prints them",
   "pdfMarkup.endnotes": "listed after the text",

@@ -6,7 +6,8 @@
 // document from the next one it holds (MainForm.DocumentNumber). A folder of macros of its own, a section of the Macros
 // tab's list (Macros.AddFolder, dAHKxodus.cs),
 // a macro started by itself (MainForm.StartMacroAsync), such as one that stays running, and PDFs of documents it
-// made, written as a mail merge writes its own (MainForm.WritePdfsAsync).
+// made, written as a mail merge writes its own (MainForm.WritePdfsAsync). A converter of its own for an older format,
+// tried before dAHKxodus's own (MainForm.AddImporter).
 // Loaded by dAHKxodus.cs (#load).
 using System.Text.Json.Nodes;
 
@@ -50,6 +51,14 @@ sealed class ExtensionCallError(string code, string message) : Exception(message
 /// document that has no data source or field list of its own: the Merge Fields pane lists its columns, Preview Results
 /// shows its rows and the Mail Merge dialog starts from it; null when it has none now. Each runs on the window's UI
 /// thread. When what they answer changes, call MainForm.MergeSourcesChanged().
+/// A converter an extension offers for older formats (MainForm.AddImporter): File > Open, dropping, Recent and Review >
+/// Compare try it before dAHKxodus's own converters (host\Import.cs) for a file of one of its Kinds (what the file's
+/// first bytes say it is: Import.Kind.Doc, Rtf, Odt). Name: its name, a word in lowerCamel, for the log. Convert: the
+/// file's bytes to .docx bytes; null, an exception (logged) or bytes that aren't a .docx leave the file to dAHKxodus's
+/// own converters, as if there were none. It runs where the file is being opened (the window waits for it, as for
+/// dAHKxodus's own): it should not take long, and must not show anything.
+sealed record ExtensionImporter(string Name, Import.Kind[] Kinds, Func<byte[], byte[]?> Convert);
+
 sealed record ExtensionMergeSource(string Name, string Label, Func<MainForm, List<string>> Tables, Func<MainForm, string, MergeTable> Load)
 {
     public string Tip { get; init; } = "";
