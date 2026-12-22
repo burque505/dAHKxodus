@@ -1034,7 +1034,7 @@ class MainForm : Form {
 
     // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
     void SendExtensionCommands() => Send(new { type = "extensionCommands", commands = ExtensionCommands.Select(c => new {
-        name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group }).ToArray() });
+        name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group, keys = c.Keys }).ToArray() });
 
     // ---- Extensions' mail merge data sources (host\Extensions.cs ExtensionMergeSource)
 
@@ -1199,6 +1199,17 @@ class MainForm : Form {
     public async Task<JsonNode?> EditorAsync(string command, JsonObject? args = null) {
         var answer = await PageAwaitAsync($"window.dax.exec({JsonSerializer.Serialize(command)}, {(args ?? new JsonObject()).ToJsonString()})") as JsonObject
             ?? throw new ExtensionCallError("error", $"{command}: the editor did not answer");
+        if (answer["error"] is JsonNode error)
+            throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
+        return answer["result"]?.DeepClone();
+    }
+    /// Calls one of the editor's methods by name on this window's document (DocxEditor in the docxodus package: what its
+    /// commands don't offer), with its arguments in order, and answers its value (null for none). Throws
+    /// ExtensionCallError ("bad_arguments" for a method the editor doesn't have, "error" for one that threw). As
+    /// EditorAsync, for a window of the extension's own too.
+    public async Task<JsonNode?> EditorCallAsync(string method, JsonArray? args = null) {
+        var answer = await PageAwaitAsync($"window.dax.call({JsonSerializer.Serialize(method)}, {(args ?? new JsonArray()).ToJsonString()})") as JsonObject
+            ?? throw new ExtensionCallError("error", $"{method}: the editor did not answer");
         if (answer["error"] is JsonNode error)
             throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
         return answer["result"]?.DeepClone();

@@ -1973,8 +1973,9 @@ async function exportPages(id, layout, title, follow) {
 }
 
 // The commands an extension added (dax_extensions.cs, e.g. dAHKxodus Pro; host\Extensions.cs), as the host sends them:
-// [{name, label, tip, fileMenu, tab, group}]. In the File menu, as buttons on their tabs (addExtensionGroups), and so in
-// the palette; a macro being recorded records Doc.Name().
+// [{name, label, tip, fileMenu, tab, group, keys}]. In the File menu, as buttons on their tabs (addExtensionGroups), and so
+// in the palette; a macro being recorded records Doc.Name(). Keys ("Alt+Shift+I"): its shortcut, taken before the ribbon
+// and the editor see it, as a macro's hotkey is (a macro's own hotkey goes first); its button's tooltip names it.
 let extensionCommands = [];
 function runExtension(name) {
   recordLine(`Doc.${name[0].toUpperCase()}${name.slice(1)}()`);
@@ -2015,7 +2016,7 @@ function addExtensionGroups() {
     b.className = "dax-extbutton";
     b.dataset.ext = c.name;
     b.textContent = c.label;
-    b.title = c.tip ?? "";
+    b.title = [c.tip, c.keys && `(${c.keys})`].filter(Boolean).join(" ");
     b.addEventListener("mousedown", (e) => e.preventDefault());    // (keep the document's selection)
     b.addEventListener("click", () => runExtension(c.name));
     row.append(b);
@@ -2121,6 +2122,16 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (m) runMacro(m, chord); else insertSnippet(snippet, chord);
+}, true);
+// An extension command's shortcut (host\Extensions.cs ExtensionCommand.Keys).
+window.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.repeat || e.isComposing || palette || !extensionCommands.some((c) => c.keys)) return;
+  const chord = chordOf(e);
+  const c = chord ? extensionCommands.find((x) => x.keys === chord) : null;
+  if (!c) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  runExtension(c.name);
 }, true);
 // The keys dAHKxodus itself uses, named: the dialogs ask before a macro takes one. The ribbon's (their tooltips say
 // them, as the palette shows), and the ones the page and the editor take without a button saying so.
@@ -3440,6 +3451,18 @@ window.dax = {
   // (each command's argument names in their order: an AutoHotkey object lists its keys sorted, so Doc.ahk maps
   // positional arguments by this)
   commands: () => ribbon.commands().map((c) => ({ ...c, order: Object.keys(c.args) })),
+  // An extension's call of one of the editor's methods by name (MainForm.EditorCallAsync), with its arguments as a
+  // list: for what the commands above don't offer. Answers as exec does.
+  call: async (method, args) => {
+    const editor = ribbon.editor;
+    if (typeof editor?.[method] !== "function") return { error: `the editor has no method ${method}`, code: "bad_arguments" };
+    try {
+      const result = await editor[method](...(args ?? []));
+      return { result: result === undefined ? null : result };
+    } catch (err) {
+      return { error: String(err?.message ?? err), code: err?.code ?? "error" };
+    }
+  },
 };
 // The File menu's Recent list: an entry the pointer (or the keyboard) rests on for a moment is named to the host, which
 // starts opening it in the engine before it is clicked (EngineHost.BeginEarly), as it does for a file selected in the

@@ -24,6 +24,10 @@ sealed record ExtensionCommand(string Name, string Label, Func<MainForm, Task> R
     public bool FileMenu { get; init; }
     public string Tab { get; init; } = "";
     public string Group { get; init; } = "";
+    /// A shortcut that runs it while the window is active, named as a macro's hotkey is ("Alt+Shift+I": Ctrl, Alt, Shift,
+    /// then the key); "" for none. Its button's tooltip names it, and the palette lists it. A macro's hotkey on the same
+    /// keys goes first.
+    public string Keys { get; init; } = "";
     /// For scripts: the arguments a call takes, in order (Doc.MyCommand(a, b)), "?" after one that may be left out; one
     /// whose name starts with "values" takes an object (or a string). Doc.Help() and Doc.Commands() show them.
     public string[] Args { get; init; } = [];
