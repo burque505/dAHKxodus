@@ -1983,6 +1983,8 @@ function runExtension(name) {
 }
 // Their buttons: a group of their own for each tab and group label, at the end of the tab, drawn again whenever the
 // host sends the list. Tab "extensions" is the extensions' own (addExtensionsTab), shown only while a command is on it.
+// On the References tab a group's buttons go in two rows, as the tab's own groups' do (the first half above).
+const TWO_ROW_TABS = new Set(["references"]);
 function addExtensionGroups() {
   const root = document.querySelector("#app .dxr");
   if (!root) return;
@@ -2020,6 +2022,14 @@ function addExtensionGroups() {
     b.addEventListener("mousedown", (e) => e.preventDefault());    // (keep the document's selection)
     b.addEventListener("click", () => runExtension(c.name));
     row.append(b);
+  }
+  for (const [key, row] of rows) {
+    const buttons = Array.from(row.children);
+    if (!TWO_ROW_TABS.has(key.split("\n")[0]) || buttons.length < 2) continue;
+    const second = document.createElement("div");
+    second.className = "dxr-row";
+    second.append(...buttons.slice(Math.ceil(buttons.length / 2)));
+    row.after(second);
   }
 }
 
