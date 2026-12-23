@@ -101,11 +101,11 @@ static class Program {
 
         // ---- Contains (Rules' Contains: Word's wildcard comparison = "*text*")
         {
-            byte[] Doc() => Make(P(Begin(), Instr(" IF \""), Field(" MERGEFIELD CoShort "), Instr("\" = \"*Flanagan*\" \"Is a Flanagan\" \"Is not a Flanagan\" "), Separate(), End()));
-            var yes = Text(Merge.Fill(Doc(), V(("CoShort", "Mary flanagan Smith"))));
+            byte[] Doc() => Make(P(Begin(), Instr(" IF \""), Field(" MERGEFIELD CoShort "), Instr("\" = \"*Garcia*\" \"Is a Garcia\" \"Is not a Garcia\" "), Separate(), End()));
+            var yes = Text(Merge.Fill(Doc(), V(("CoShort", "Mary garcia Smith"))));
             var no = Text(Merge.Fill(Doc(), V(("CoShort", "Mary Smith"))));
-            Check("contains: within the text, any case", yes == "Is a Flanagan", yes);
-            Check("contains: not there", no == "Is not a Flanagan", no);
+            Check("contains: within the text, any case", yes == "Is a Garcia", yes);
+            Check("contains: not there", no == "Is not a Garcia", no);
         }
 
         // ---- A field list (Use a Field List...): names one a line, or every value of a CSV, once each
