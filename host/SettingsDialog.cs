@@ -13,7 +13,7 @@ public sealed class SettingsDialog : Form {
     readonly NumericUpDown autosave = new() { Minimum = 0, Maximum = 120, Width = 70 };
     readonly CheckBox openLast = new() { AutoSize = true };
     readonly ComboBox newFrom = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-    readonly List<string> newFromNames = new();    // ("" = a blank document; else a path from the templates folder: Note.dotx, Loans\Note.dotx)
+    readonly List<string> newFromNames = new();    // ("" = a blank document; else a path from the templates folder: Memo.dotx, Letters\Memo.dotx)
     readonly TextBox templatesFolder = new() { Width = 260 };
     // a blank document's font and size (empty: the engine's, Calibri 11); any font typed, the installed ones listed
     readonly ComboBox defaultFont = new() { DropDownStyle = ComboBoxStyle.DropDown, Width = 260, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
@@ -154,7 +154,7 @@ public sealed class SettingsDialog : Form {
         newFromNames.Add("");
         var folder = ChosenTemplatesFolder;
         foreach (var t in Templates.ListIn(folder)) {
-            var rel = Templates.Relative(t, folder);    // (a template inside a folder: Loans\Note)
+            var rel = Templates.Relative(t, folder);    // (a template inside a folder: Letters\Memo)
             newFrom.Items.Add(Path.Combine(Path.GetDirectoryName(rel) ?? "", Path.GetFileNameWithoutExtension(t)));
             newFromNames.Add(rel);
         }

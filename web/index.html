@@ -1239,7 +1239,7 @@ async function changeCaseChecks() {
   ribbon.openBlank("case.docx");
   caretAtStart(); relabel();
   await frame();
-  await ribbon.exec("pasteText", { text: "alpha beta gamma\nthe deed of trust for acme LLC v. the bank" });
+  await ribbon.exec("pasteText", { text: "alpha beta gamma\nthe house of cards for acme LLC v. the bank" });
   await frame();
   const blocks = () => Array.from(document.querySelectorAll('#app [data-anchor][contenteditable="true"]'));
   const text = (i) => (blocks()[i]?.textContent ?? "").replace(/ /g, " ").trim();
@@ -1287,7 +1287,7 @@ async function changeCaseChecks() {
   selectAll(1);
   ribbon.exec("changeCase", { mode: "headline" });
   await frame();
-  out.push(`headline ${text(1) === "The Deed of Trust for Acme LLC v. the Bank" ? "ok" : `FAILED (${text(1)})`}`);
+  out.push(`headline ${text(1) === "The House of Cards for Acme LLC v. the Bank" ? "ok" : `FAILED (${text(1)})`}`);
   const listed = paletteItems().filter((i) => i.key.startsWith("case:"));
   out.push(`palette ${listed.length === 6 ? "ok" : `FAILED (${listed.length})`}`);
   return out.join(", ");

@@ -2556,7 +2556,7 @@ class MainForm : Form {
                 var template = OptArg("template") ?? "";
                 if (template != "" && !Path.IsPathRooted(template)) {
                     // (a name alone: the templates folder's file of that name, .dotx first, else one in its folders;
-                    // Loans\Note: the one in that folder)
+                    // Letters\Memo: the one in that folder)
                     template = Templates.Find(template) ?? Path.Combine(Templates.Folder, template);
                 }
                 if (template != "" && !File.Exists(template)) throw new ScriptError("refused", $"new: there is no template {template}");
@@ -3366,8 +3366,8 @@ class MainForm : Form {
 // The Macros tab's list: the .ahk files in the program's macros folder, in the user's (Macros beside settings.ini) and in
 // the folders extensions add (Macros.AddFolder), each with its first comment line as its tip. A subfolder (one level;
 // Lib never) is a section of the list: a heading, its macros under it; a folder of one name in the program's and the
-// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Loans"). A macro is known by
-// its key, its path below its folder ("Insert date.ahk", "Loans\Report.ahk"; an extension's "Extras\Loans\Loan check.ahk"),
+// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Tools"). A macro is known by
+// its key, its path below its folder ("Insert date.ahk", "Tools\Report.ahk"; an extension's "Extras\Tools\Word check.ahk"),
 // which hotkeys, event hooks and ribbon buttons keep; a bare name kept before still finds a macro moved into a subfolder.
 static class Macros {
     /// user: one of the user's own (their Macros folder), which they may delete from the list. hotkey: its keys, or "".
@@ -3378,7 +3378,7 @@ static class Macros {
     static readonly List<(string Folder, string Section)> extra = new();
 
     /// An extension's macros folder, listed after the program's and the user's as a section of its own (section: its
-    /// heading, as "Extras"; its subfolders' "Extras / Loans"). Its macros start with `#Include` of Doc.ahk by a path of their
+    /// heading, as "Extras"; its subfolders' "Extras / Tools"). Its macros start with `#Include` of Doc.ahk by a path of their
     /// own (the program's macros: "..\Doc.ahk"). Call it from DaxExtensions.Starting or Started; again changes nothing.
     public static void AddFolder(string folder, string section) {
         folder = Path.GetFullPath(folder);
@@ -3433,7 +3433,7 @@ static class Macros {
             ?? (key.Contains('\\') ? null : Best(entries.Where(e => string.Equals(Path.GetFileName(e.path), key, StringComparison.OrdinalIgnoreCase))));
     }
 
-    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Loans / Report".
+    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Tools / Report".
     public static string Shown(Entry e) => e.section == "" ? e.label : e.section + " / " + e.label;
 
     /// The user's own macros: recorded ones are saved here (Macros beside settings.ini).
