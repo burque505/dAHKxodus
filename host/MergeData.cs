@@ -28,7 +28,7 @@ public static class MergeData {
     /// The file types the Open dialog offers.
     public const string Extensions = "*.csv;*.tsv;*.txt;*.xlsx;*.xlsm;*.json;*.accdb;*.mdb";
 
-    /// A name compared with others: case, spaces, _ - and . left out ("Bo Full" = "bo_full" = "BoFull").
+    /// A name compared with others: case, spaces, _ - and . left out ("Cu Full" = "cu_full" = "CuFull").
     public static string Key(string name) =>
         new string(name.Where(ch => !char.IsWhiteSpace(ch) && ch is not '_' and not '-' and not '.').ToArray()).ToLowerInvariant();
 

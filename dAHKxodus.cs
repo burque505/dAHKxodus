@@ -3300,9 +3300,9 @@ class MainForm : Form {
             checks.Add($"options ticked {(Hotstrings.WithOption("*?", "C", true) == "* ? C" && Hotstrings.HasOption("C1", "C") == false && Hotstrings.HasOption("* *0", "*") == false
                 && Hotstrings.WithOption("B0 O", "B0", false) == "O" ? "ok" : "FAILED")}");
             // inserted as is: one quoted string, nothing in it AutoHotkey's (braces, quotes, ; and ` kept), O given
-            var tags = "Made on {{ etime }}, by: \"x\";\n{%p for b in borrowers %}`{Enter}";
+            var tags = "Made on { today }, by: \"x\";\n{ each b in list }`{Enter}";
             var literal = Hotstrings.Build(new() { H("pn", "O", "literal", tags) with { Everywhere = true } }, out _);
-            checks.Add($"as is {(literal.Contains(":O:pn:: {") && literal.Contains("DaxInsert(\"Made on {{ etime }}, by: `\"x`\"`;`n{%p for b in borrowers %}``{Enter}\", true)")
+            checks.Add($"as is {(literal.Contains(":O:pn:: {") && literal.Contains("DaxInsert(\"Made on { today }, by: `\"x`\"`;`n{ each b in list }``{Enter}\", true)")
                 && !literal.Contains("#HotIf DaxWindow()") && Hotstrings.Expand(H("pn", k: "literal", i: tags)).Text == tags
                 && Count(H("pn", "X", "literal", "x")) == 1 && Count(H("pn", "", "literal", tags)) == 0 ? "ok" : "FAILED")}");
             checks.Add($"x needs code {(Count(H("a", "X")) == 1 && Count(H("a", "X", "code", "a\nb")) == 1 && Count(H("a", "X", "code", "MsgBox()")) == 0 ? "ok" : "FAILED")}");
@@ -3329,7 +3329,7 @@ class MainForm : Form {
         var good = new List<Hotstring> {
             H("t;x", "* C", "text", "Dear Sir,`{Enter} 50% {{} "), H("blk", "?", "code", "Run(\"notepad.exe\")\nMsgBox(\"x\")") with { Everywhere = true },
             H("one", "X", "code", "MsgBox(\"y\")"), H("u", "O", "measureUpper", "abc"), H("{", "B0 T", "text", "{"),
-            H("pn", "", "literal", "This Note (the \"Agreement\") ; 50% `n {{ etime }},\n{%p for borrower in borrowers -%}\n{{ loop.index }}\n{%p endfor %}") with { Everywhere = true },
+            H("pn", "", "literal", "This list (the \"Items\") ; 50% `n { today },\n{ each item in items }\n{ item.number }\n{ end }") with { Everywhere = true },
             // (AutoHotkey's own example of stacked hotstrings on one function, as written)
             H("btw cases", "", "script", ":C:BTW::\n:C:Btw::\n: :btw::\n    case_conform_btw(hs)\n    {\n        if (hs == \":C:BTW\")\n            Send \"BY THE WAY\"\n        else if (hs == \":C:Btw\")\n            Send \"By the way\"\n        else\n            Send \"by the way\"\n    }") with { Everywhere = true },
         };
