@@ -153,6 +153,14 @@ _CSharpHost() {
     NetCore := _CSharpLatestDir(CSDotnetRoot "\shared\Microsoft.NETCore.App")
     Desktop := _CSharpLatestDir(CSDotnetRoot "\shared\Microsoft.WindowsDesktop.App")
     Fxr := _CSharpLatestDir(CSDotnetRoot "\host\fxr") "\hostfxr.dll"
+    ; .NET already running in this process (a .NET program runs the script: Keysharp, a .NET 10 program): a process has
+    ; one runtime, and hostfxr only accepts a request the running one satisfies, so the host is built for, and asks for,
+    ; the version that runs; the newest one installed may be later (.NET 11 beside Keysharp's .NET 10: 0x800080A5).
+    if Running := _CSharpRunningRuntime() {
+        NetCore := Running.NetCore, Desktop := Running.Desktop
+        if Running.Fxr
+            Fxr := Running.Fxr
+    }
     if !NetCore || !FileExist(Fxr)
         throw Error(".NET 8 or later not found (" DotnetFrom "). CSDotnetRoot must be a folder containing host\fxr and shared\Microsoft.NETCore.App.", -1, CSDotnetRoot)
     ; (a host built beforehand needs no csc.exe, only the compiler's DLLs)
@@ -1184,6 +1192,35 @@ _CSharpVsInstalls() {
                 Loop Files A_LoopFileFullPath "\*", "D"
                     Installs.Push(A_LoopFileFullPath)
     return Installs
+}
+
+; The .NET runtime already running in this process, if one is (its coreclr.dll is loaded): {NetCore, Desktop, Fxr},
+; NetCore its shared\Microsoft.NETCore.App\<version> folder, Desktop the Microsoft.WindowsDesktop.App folder of the
+; same major and minor version (the newest of them, as the running program rolled forward to; "" for none), Fxr the
+; hostfxr.dll the program loaded ("" for none). "" when none runs, or when it isn't one of a shared install's runtimes
+; (a self-contained program: NetCore and Desktop stay as found).
+_CSharpRunningRuntime() {
+    ModulePath(Name) {
+        if !Module := DllCall("GetModuleHandle", "str", Name, "ptr")
+            return ""
+        Buf := Buffer(65536)
+        Length := DllCall("GetModuleFileName", "ptr", Module, "ptr", Buf, "uint", Buf.Size // 2, "uint")
+        return Length ? StrGet(Buf, Length) : ""
+    }
+    if (Core := ModulePath("coreclr.dll")) = ""
+        return ""
+    SplitPath(Core, , &Dir)
+    SplitPath(Dir, &Version, &NetCoreDir)
+    SplitPath(NetCoreDir, &Framework, &Shared)
+    if !(Version ~= "^\d+\.\d+\.\d+$") || Framework != "Microsoft.NETCore.App"
+        return ""
+    Running := {NetCore: Dir, Desktop: "", Fxr: ModulePath("hostfxr.dll")}
+    Minor := RegExReplace(Version, "\.\d+$")
+    Best := ""
+    Loop Files Shared "\Microsoft.WindowsDesktop.App\*", "D"
+        if A_LoopFileName ~= "^\d+\.\d+\.\d+$" && RegExReplace(A_LoopFileName, "\.\d+$") = Minor && (Best = "" || VerCompare(A_LoopFileName, Best) > 0)
+            Best := A_LoopFileName, Running.Desktop := A_LoopFileFullPath
+    return Running
 }
 
 _CSharpLatestDir(Parent) {
