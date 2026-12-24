@@ -9,7 +9,7 @@
 // BeforeSave and Closing wait for their macro to end (at most WaitSeconds), so that it can change the document before
 // it is saved, or save it before the window closes; the others don't wait. While an event's macro runs, that event
 // doesn't start it again (a Saved hook that saves). A hook can be switched off: its macro stays chosen, not run.
-//   settings.ini [Hooks]: <Event>=<macro> (a macro's key in the macros folders, "On Saved.ahk" or "Loans\Report.ahk",
+//   settings.ini [Hooks]: <Event>=<macro> (a macro's key in the macros folders, "On Saved.ahk" or "Tools\Report.ahk",
 //   the user's first; or a full path),
 //   Off=<Event>,<Event> (the ones switched off).
 //   - EventHooks: the events, the hooks kept, a new hook macro's starting script.
@@ -85,7 +85,7 @@ public static class EventHooks {
         Save(All(), off);
     }
 
-    /// A hook's macro file: a full path as it is; a key ("On Saved.ahk", "Loans\\Report.ahk"), the user's macro before the
+    /// A hook's macro file: a full path as it is; a key ("On Saved.ahk", "Tools\\Report.ahk"), the user's macro before the
     /// program's, then an extension's (Macros.Find).
     public static string PathOf(string macro, string programFolder) {
         if (Path.IsPathRooted(macro)) return macro;

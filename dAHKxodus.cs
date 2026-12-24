@@ -106,7 +106,7 @@ return 0;
 
 class MainForm : Form {
     /// dAHKxodus's version (four parts, the fourth always 0 for the Microsoft Store): the AutoHotkey side, the installer and the About box read it here.
-    public const string Version = "0.0.12.19";
+    public const string Version = "0.0.12.20";
     public static string LogPath = "";
     static readonly DateTime ProcessStart = Process.GetCurrentProcess().StartTime;
 
@@ -1040,7 +1040,7 @@ class MainForm : Form {
 
     // The page draws them: in the File menu, and as buttons in groups of their own on their tabs.
     void SendExtensionCommands() => Send(new { type = "extensionCommands", commands = ExtensionCommands.Select(c => new {
-        name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group }).ToArray() });
+        name = c.Name, label = c.Label, tip = c.Tip, fileMenu = c.FileMenu, tab = c.Tab, group = c.Group, keys = c.Keys }).ToArray() });
 
     // ---- Extensions' mail merge data sources (host\Extensions.cs ExtensionMergeSource)
 
@@ -1205,6 +1205,17 @@ class MainForm : Form {
     public async Task<JsonNode?> EditorAsync(string command, JsonObject? args = null) {
         var answer = await PageAwaitAsync($"window.dax.exec({JsonSerializer.Serialize(command)}, {(args ?? new JsonObject()).ToJsonString()})") as JsonObject
             ?? throw new ExtensionCallError("error", $"{command}: the editor did not answer");
+        if (answer["error"] is JsonNode error)
+            throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
+        return answer["result"]?.DeepClone();
+    }
+    /// Calls one of the editor's methods by name on this window's document (DocxEditor in the docxodus package: what its
+    /// commands don't offer), with its arguments in order, and answers its value (null for none). Throws
+    /// ExtensionCallError ("bad_arguments" for a method the editor doesn't have, "error" for one that threw). As
+    /// EditorAsync, for a window of the extension's own too.
+    public async Task<JsonNode?> EditorCallAsync(string method, JsonArray? args = null) {
+        var answer = await PageAwaitAsync($"window.dax.call({JsonSerializer.Serialize(method)}, {(args ?? new JsonArray()).ToJsonString()})") as JsonObject
+            ?? throw new ExtensionCallError("error", $"{method}: the editor did not answer");
         if (answer["error"] is JsonNode error)
             throw new ExtensionCallError(answer["code"]?.GetValue<string>() ?? "error", error.GetValue<string>());
         return answer["result"]?.DeepClone();
@@ -2551,7 +2562,7 @@ class MainForm : Form {
                 var template = OptArg("template") ?? "";
                 if (template != "" && !Path.IsPathRooted(template)) {
                     // (a name alone: the templates folder's file of that name, .dotx first, else one in its folders;
-                    // Loans\Note: the one in that folder)
+                    // Letters\Memo: the one in that folder)
                     template = Templates.Find(template) ?? Path.Combine(Templates.Folder, template);
                 }
                 if (template != "" && !File.Exists(template)) throw new ScriptError("refused", $"new: there is no template {template}");
@@ -3295,9 +3306,9 @@ class MainForm : Form {
             checks.Add($"options ticked {(Hotstrings.WithOption("*?", "C", true) == "* ? C" && Hotstrings.HasOption("C1", "C") == false && Hotstrings.HasOption("* *0", "*") == false
                 && Hotstrings.WithOption("B0 O", "B0", false) == "O" ? "ok" : "FAILED")}");
             // inserted as is: one quoted string, nothing in it AutoHotkey's (braces, quotes, ; and ` kept), O given
-            var tags = "Made on {{ etime }}, by: \"x\";\n{%p for b in borrowers %}`{Enter}";
+            var tags = "Made on { today }, by: \"x\";\n{ each b in list }`{Enter}";
             var literal = Hotstrings.Build(new() { H("pn", "O", "literal", tags) with { Everywhere = true } }, out _);
-            checks.Add($"as is {(literal.Contains(":O:pn:: {") && literal.Contains("DaxInsert(\"Made on {{ etime }}, by: `\"x`\"`;`n{%p for b in borrowers %}``{Enter}\", true)")
+            checks.Add($"as is {(literal.Contains(":O:pn:: {") && literal.Contains("DaxInsert(\"Made on { today }, by: `\"x`\"`;`n{ each b in list }``{Enter}\", true)")
                 && !literal.Contains("#HotIf DaxWindow()") && Hotstrings.Expand(H("pn", k: "literal", i: tags)).Text == tags
                 && Count(H("pn", "X", "literal", "x")) == 1 && Count(H("pn", "", "literal", tags)) == 0 ? "ok" : "FAILED")}");
             checks.Add($"x needs code {(Count(H("a", "X")) == 1 && Count(H("a", "X", "code", "a\nb")) == 1 && Count(H("a", "X", "code", "MsgBox()")) == 0 ? "ok" : "FAILED")}");
@@ -3324,7 +3335,7 @@ class MainForm : Form {
         var good = new List<Hotstring> {
             H("t;x", "* C", "text", "Dear Sir,`{Enter} 50% {{} "), H("blk", "?", "code", "Run(\"notepad.exe\")\nMsgBox(\"x\")") with { Everywhere = true },
             H("one", "X", "code", "MsgBox(\"y\")"), H("u", "O", "measureUpper", "abc"), H("{", "B0 T", "text", "{"),
-            H("pn", "", "literal", "This Note (the \"Agreement\") ; 50% `n {{ etime }},\n{%p for borrower in borrowers -%}\n{{ loop.index }}\n{%p endfor %}") with { Everywhere = true },
+            H("pn", "", "literal", "This list (the \"Items\") ; 50% `n { today },\n{ each item in items }\n{ item.number }\n{ end }") with { Everywhere = true },
             // (AutoHotkey's own example of stacked hotstrings on one function, as written)
             H("btw cases", "", "script", ":C:BTW::\n:C:Btw::\n: :btw::\n    case_conform_btw(hs)\n    {\n        if (hs == \":C:BTW\")\n            Send \"BY THE WAY\"\n        else if (hs == \":C:Btw\")\n            Send \"By the way\"\n        else\n            Send \"by the way\"\n    }") with { Everywhere = true },
         };
@@ -3361,8 +3372,8 @@ class MainForm : Form {
 // The Macros tab's list: the .ahk files in the program's macros folder, in the user's (Macros beside settings.ini) and in
 // the folders extensions add (Macros.AddFolder), each with its first comment line as its tip. A subfolder (one level;
 // Lib never) is a section of the list: a heading, its macros under it; a folder of one name in the program's and the
-// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Loans"). A macro is known by
-// its key, its path below its folder ("Insert date.ahk", "Loans\Report.ahk"; an extension's "Extras\Loans\Loan check.ahk"),
+// user's is one section, an extension's folder a section of its own (its subfolders "Extras / Tools"). A macro is known by
+// its key, its path below its folder ("Insert date.ahk", "Tools\Report.ahk"; an extension's "Extras\Tools\Word check.ahk"),
 // which hotkeys, event hooks and ribbon buttons keep; a bare name kept before still finds a macro moved into a subfolder.
 static class Macros {
     /// user: one of the user's own (their Macros folder), which they may delete from the list. hotkey: its keys, or "".
@@ -3373,7 +3384,7 @@ static class Macros {
     static readonly List<(string Folder, string Section)> extra = new();
 
     /// An extension's macros folder, listed after the program's and the user's as a section of its own (section: its
-    /// heading, as "Extras"; its subfolders' "Extras / Loans"). Its macros start with `#Include` of Doc.ahk by a path of their
+    /// heading, as "Extras"; its subfolders' "Extras / Tools"). Its macros start with `#Include` of Doc.ahk by a path of their
     /// own (the program's macros: "..\Doc.ahk"). Call it from DaxExtensions.Starting or Started; again changes nothing.
     public static void AddFolder(string folder, string section) {
         folder = Path.GetFullPath(folder);
@@ -3428,7 +3439,7 @@ static class Macros {
             ?? (key.Contains('\\') ? null : Best(entries.Where(e => string.Equals(Path.GetFileName(e.path), key, StringComparison.OrdinalIgnoreCase))));
     }
 
-    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Loans / Report".
+    /// How a macro is named where its section matters (the Hotkeys and Ribbon buttons dialogs): "Tools / Report".
     public static string Shown(Entry e) => e.section == "" ? e.label : e.section + " / " + e.label;
 
     /// The user's own macros: recorded ones are saved here (Macros beside settings.ini).

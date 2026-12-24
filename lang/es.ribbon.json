@@ -943,7 +943,7 @@
   "{0} of {1}": "{0} de {1}",
   "Insert the recipient's name and postal address: plain merge fields, a line each, matched to the data source's columns": "Insertar el nombre y la dirección postal del destinatario: campos de combinación simples, uno por línea, asignados a las columnas del origen de datos",
   "Insert a greeting such as Dear «First», as plain merge fields": "Insertar un saludo como Estimado «Nombre», con campos de combinación simples",
-  "The party whose columns to use, when the columns carry a prefix (LeFull, LeCity... BoFull...)": "La parte cuyas columnas se usan, cuando las columnas llevan un prefijo (LeFull, LeCity... BoFull...)",
+  "The party whose columns to use, when the columns carry a prefix (ShipFull, ShipCity... BillFull...)": "La parte cuyas columnas se usan, cuando las columnas llevan un prefijo (ShipFull, ShipCity... BillFull...)",
   "Previous recipient": "Destinatario anterior",
   "Next recipient": "Destinatario siguiente",
   "Courtesy Title": "Tratamiento",

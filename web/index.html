@@ -8,6 +8,10 @@
   /* Save stays in the File menu and on Ctrl+S, not in the title bar; Settings has a gear there instead. */
   #app .dxr-quick [data-dxr="save"] { display: none; }
   #app .dax-settings { font-size: 22px; line-height: 1; padding: 0 6px; }
+  /* The status message in the title bar: the editor's ribbon cuts it at 42 characters even with room beside it; here
+     it takes the room it needs (up to almost half the window), "..." only when the window is too narrow; its title
+     holds the whole message (a hover shows it). */
+  #app .dxr-titlebar .dxr-status { flex: 0 1 auto; min-width: 0; max-width: min(100ch, 45vw); }
   /* The Macros tab's list (as AhkWord's macros gallery): under its button, styled as the ribbon's File menu. */
   .dax-macromenu { position: fixed; }
   /* A section's heading in it (a subfolder of a macros folder, or an extension's folder): not a command. */
@@ -1239,7 +1243,7 @@ async function changeCaseChecks() {
   ribbon.openBlank("case.docx");
   caretAtStart(); relabel();
   await frame();
-  await ribbon.exec("pasteText", { text: "alpha beta gamma\nthe deed of trust for acme LLC v. the bank" });
+  await ribbon.exec("pasteText", { text: "alpha beta gamma\nthe house of cards for acme LLC v. the bank" });
   await frame();
   const blocks = () => Array.from(document.querySelectorAll('#app [data-anchor][contenteditable="true"]'));
   const text = (i) => (blocks()[i]?.textContent ?? "").replace(/ /g, " ").trim();
@@ -1287,7 +1291,7 @@ async function changeCaseChecks() {
   selectAll(1);
   ribbon.exec("changeCase", { mode: "headline" });
   await frame();
-  out.push(`headline ${text(1) === "The Deed of Trust for Acme LLC v. the Bank" ? "ok" : `FAILED (${text(1)})`}`);
+  out.push(`headline ${text(1) === "The House of Cards for Acme LLC v. the Bank" ? "ok" : `FAILED (${text(1)})`}`);
   const listed = paletteItems().filter((i) => i.key.startsWith("case:"));
   out.push(`palette ${listed.length === 6 ? "ok" : `FAILED (${listed.length})`}`);
   return out.join(", ");
@@ -1973,8 +1977,9 @@ async function exportPages(id, layout, title, follow) {
 }
 
 // The commands an extension added (dax_extensions.cs, e.g. dAHKxodus Pro; host\Extensions.cs), as the host sends them:
-// [{name, label, tip, fileMenu, tab, group}]. In the File menu, as buttons on their tabs (addExtensionGroups), and so in
-// the palette; a macro being recorded records Doc.Name().
+// [{name, label, tip, fileMenu, tab, group, keys}]. In the File menu, as buttons on their tabs (addExtensionGroups), and so
+// in the palette; a macro being recorded records Doc.Name(). Keys ("Alt+Shift+I"): its shortcut, taken before the ribbon
+// and the editor see it, as a macro's hotkey is (a macro's own hotkey goes first); its button's tooltip names it.
 let extensionCommands = [];
 function runExtension(name) {
   recordLine(`Doc.${name[0].toUpperCase()}${name.slice(1)}()`);
@@ -1982,6 +1987,8 @@ function runExtension(name) {
 }
 // Their buttons: a group of their own for each tab and group label, at the end of the tab, drawn again whenever the
 // host sends the list. Tab "extensions" is the extensions' own (addExtensionsTab), shown only while a command is on it.
+// On the References tab a group's buttons go in two rows, as the tab's own groups' do (the first half above).
+const TWO_ROW_TABS = new Set(["references"]);
 function addExtensionGroups() {
   const root = document.querySelector("#app .dxr");
   if (!root) return;
@@ -2015,10 +2022,18 @@ function addExtensionGroups() {
     b.className = "dax-extbutton";
     b.dataset.ext = c.name;
     b.textContent = c.label;
-    b.title = c.tip ?? "";
+    b.title = [c.tip, c.keys && `(${c.keys})`].filter(Boolean).join(" ");
     b.addEventListener("mousedown", (e) => e.preventDefault());    // (keep the document's selection)
     b.addEventListener("click", () => runExtension(c.name));
     row.append(b);
+  }
+  for (const [key, row] of rows) {
+    const buttons = Array.from(row.children);
+    if (!TWO_ROW_TABS.has(key.split("\n")[0]) || buttons.length < 2) continue;
+    const second = document.createElement("div");
+    second.className = "dxr-row";
+    second.append(...buttons.slice(Math.ceil(buttons.length / 2)));
+    row.after(second);
   }
 }
 
@@ -2121,6 +2136,16 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (m) runMacro(m, chord); else insertSnippet(snippet, chord);
+}, true);
+// An extension command's shortcut (host\Extensions.cs ExtensionCommand.Keys).
+window.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.repeat || e.isComposing || palette || !extensionCommands.some((c) => c.keys)) return;
+  const chord = chordOf(e);
+  const c = chord ? extensionCommands.find((x) => x.keys === chord) : null;
+  if (!c) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  runExtension(c.name);
 }, true);
 // The keys dAHKxodus itself uses, named: the dialogs ask before a macro takes one. The ribbon's (their tooltips say
 // them, as the palette shows), and the ones the page and the editor take without a button saying so.
@@ -3092,6 +3117,8 @@ host?.addEventListener("message", async (e) => {
       snapshot(m.id);
     } else if (m.type === "status") {
       ribbon.setStatus(m.text);
+      const status = ribbon.control?.("status");
+      if (status) status.title = m.text ?? "";
     } else if (m.type === "notice") {    // (the host: "Converted from report.doc…")
       showNotice(m.text);
     } else if (m.type === "applyView") {    // a script's Doc.SetView: page view or continuous, and the zoom
@@ -3440,6 +3467,18 @@ window.dax = {
   // (each command's argument names in their order: an AutoHotkey object lists its keys sorted, so Doc.ahk maps
   // positional arguments by this)
   commands: () => ribbon.commands().map((c) => ({ ...c, order: Object.keys(c.args) })),
+  // An extension's call of one of the editor's methods by name (MainForm.EditorCallAsync), with its arguments as a
+  // list: for what the commands above don't offer. Answers as exec does.
+  call: async (method, args) => {
+    const editor = ribbon.editor;
+    if (typeof editor?.[method] !== "function") return { error: `the editor has no method ${method}`, code: "bad_arguments" };
+    try {
+      const result = await editor[method](...(args ?? []));
+      return { result: result === undefined ? null : result };
+    } catch (err) {
+      return { error: String(err?.message ?? err), code: err?.code ?? "error" };
+    }
+  },
 };
 // The File menu's Recent list: an entry the pointer (or the keyboard) rests on for a moment is named to the host, which
 // starts opening it in the engine before it is clicked (EngineHost.BeginEarly), as it does for a file selected in the

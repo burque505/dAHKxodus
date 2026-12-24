@@ -75,13 +75,13 @@ public static class Templates {
         }
     }
 
-    /// A template's path from the templates folder (Loans\Note.dotx); a path outside it comes back whole.
+    /// A template's path from the templates folder (Letters\Memo.dotx); a path outside it comes back whole.
     public static string Relative(string path, string? folder = null) {
         var rel = Path.GetRelativePath(folder ?? Folder, path);
         return rel.StartsWith("..") || Path.IsPathRooted(rel) ? path : rel;
     }
 
-    /// The template a name stands for: a path from the templates folder (Loans\Note, with or without its
+    /// The template a name stands for: a path from the templates folder (Letters\Memo, with or without its
     /// extension: .dotx first), else the first template of that name in any of its folders; null when none.
     public static string? Find(string name) {
         var tries = new[] { "", ".dotx", ".dotm", ".docx" };
@@ -100,7 +100,7 @@ public static class Templates {
     public static List<string> List() => ListIn(Folder);
 
     /// The template New starts from ([General] NewFrom, its path from the folder: Note.dotx,
-    /// Loans\Note.dotx); null for a blank document, or when that file is gone.
+    /// Letters\Memo.dotx); null for a blank document, or when that file is gone.
     public static string? Default {
         get {
             var name = Settings.Get("General", "NewFrom");

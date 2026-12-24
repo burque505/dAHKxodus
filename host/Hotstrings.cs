@@ -7,9 +7,9 @@
 //       Code   :opts:abbr:: { code }            (any code: Run, FileMove, Doc calls ...); with X, :X:abbr::expression
 //       As written  AutoHotkey source copied in as it is: stacked hotstrings, their own options, functions, #HotIf
 //       Inserted as is  :opts:abbr:: { DaxInsert("text") }: the text exactly as written, nothing in it a key or AutoHotkey
-//              (Jinja's {{ }} and {% %}, quotes, ; and `): in dAHKxodus put in by the editor in one step (Doc.InsertText,
+//              (braces, quotes, ; and `): in dAHKxodus put in by the editor in one step (Doc.InsertText,
 //              each line a paragraph), elsewhere typed as it is (SendText); the ending character given back unless O
-//       an extension's kind (Hotstrings.AddKind, as dAHKxodus Pro's matter fields): a body that asks dAHKxodus for the
+//       an extension's kind (Hotstrings.AddKind, the extension's own): a body that asks dAHKxodus for the
 //              text when typed (Doc.ExpandHotstring) and inserts it, giving back the ending character unless O
 //     Each one works everywhere or only while a dAHKxodus window (not one of its dialogs) is active (#HotIf). OK checks
 //     the script with AutoHotkey itself (/validate) before it is kept, naming the hotstring at fault.

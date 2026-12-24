@@ -4,8 +4,9 @@
 //     merge fields nested in its condition and texts, texts over several paragraphs: the chosen one kept with its
 //     formatting), FILLIN (its prompt is its name), ASK (sets a bookmark's value) and the REF fields showing it.
 //   - Typed placeholders: {{Name}} ({{Name|default}}), <<Name>>; the markers from [Merge] Markers (never «Name»: plain
-//     text that looks like a merge field stays text). Placeholders
-//     that are expressions ({{ a.b }}, {% if %}, filters) are left for dAHKxodusPro's Jinja.
+//     text that looks like a merge field stays text). Placeholders that are expressions ({{ a.b }}) are left as they
+//     are, and so is every {{ }} of a document an extension says is written in its own template language
+//     (IsTemplateText).
 //   - Content controls whose tag or title is a field's name: the control goes, its text becomes the value.
 // Word's own data-source setting (w:mailMerge) is removed, so Word doesn't ask for the data source. Other fields
 // (PAGE, TOC, REF to ordinary bookmarks) are left as they are.
@@ -79,7 +80,7 @@ public static class Merge {
             using var ms = new MemoryStream(bytes, false);
             using var doc = WordprocessingDocument.Open(ms, false);
             var markers = Markers;
-            if (IsJinja(doc)) markers.RemoveAll(m => m.open == "{{");
+            if (IsExtensionTemplate(doc)) markers.RemoveAll(m => m.open == "{{");
             foreach (var part in Parts(doc)) {
                 var xml = Load(part);
                 foreach (var field in FieldTree.Read(xml.Root!)) Visit(field, false);
@@ -184,7 +185,7 @@ public static class Merge {
         var taken = 1;
         using (var doc = WordprocessingDocument.Open(ms, true)) {
             var markers = Markers;
-            if (IsJinja(doc)) markers.RemoveAll(m => m.open == "{{");
+            if (IsExtensionTemplate(doc)) markers.RemoveAll(m => m.open == "{{");
             // (each part read once: the record tags below live on its elements)
             var parts = Parts(doc).Select(p => (part: p, xml: Load(p))).ToList();
             // ASK fields first, anywhere: their bookmarks' values for the REF fields
@@ -606,15 +607,14 @@ public static class Merge {
                 yield return (m.Groups[1].Value, m.Groups[2].Value);
     }
 
-    /// An extension's own template language (e.g. Jinja in dAHKxodus Pro, dax_extensions.cs): whether a paragraph's text
-    /// is written in it. A document with such a paragraph is the extension's template, as one with {% %} anywhere is.
+    /// An extension's own template language (dax_extensions.cs sets it up): whether a paragraph's text is written in it.
+    /// A document with such a paragraph is the extension's template: its {{ }} are the extension's, not placeholders.
     public static Func<string, bool>? IsTemplateText;
 
-    // A Jinja template ({% ... %} anywhere, or a paragraph an extension says is its own, IsTemplateText): its {{ }} are
-    // expressions for an extension (e.g. dAHKxodus Pro), not placeholders.
-    static bool IsJinja(WordprocessingDocument doc) =>
-        Parts(doc).Any(part => Load(part).Descendants(P).Any(p => ParagraphText(p).text is var text
-            && (Regex.IsMatch(text, @"\{%.*?%\}") || IsTemplateText?.Invoke(text) == true)));
+    // Whether a paragraph of the document is written in an extension's template language (IsTemplateText).
+    static bool IsExtensionTemplate(WordprocessingDocument doc) =>
+        IsTemplateText is { } isTemplate
+        && Parts(doc).Any(part => Load(part).Descendants(P).Any(p => isTemplate(ParagraphText(p).text)));
 
     // A paragraph's text from its own runs (not a field's code), with each character's run.
     static (string text, List<(XElement t, int index)> map) ParagraphText(XElement p) {
@@ -678,7 +678,7 @@ public static class Merge {
     // ---- Content controls
 
     // A content control's field name: its tag, its title, or the custom XML node it is bound to (FillDay for
-    // /ns0:Loan[1]/ns0:FillDay[1]); "" for none.
+    // /ns0:Order[1]/ns0:FillDay[1]); "" for none.
     static string ControlName(XElement? pr) {
         if ((string?)pr?.Element(W + "tag")?.Attribute(Val) is { Length: > 0 } tag) return tag;
         if ((string?)pr?.Element(W + "alias")?.Attribute(Val) is { Length: > 0 } alias) return alias;

@@ -101,11 +101,11 @@ static class Program {
 
         // ---- Contains (Rules' Contains: Word's wildcard comparison = "*text*")
         {
-            byte[] Doc() => Make(P(Begin(), Instr(" IF \""), Field(" MERGEFIELD LeShort "), Instr("\" = \"*Flanagan*\" \"Is a Flanagan\" \"Is not a Flanagan\" "), Separate(), End()));
-            var yes = Text(Merge.Fill(Doc(), V(("LeShort", "Mary flanagan Smith"))));
-            var no = Text(Merge.Fill(Doc(), V(("LeShort", "Mary Smith"))));
-            Check("contains: within the text, any case", yes == "Is a Flanagan", yes);
-            Check("contains: not there", no == "Is not a Flanagan", no);
+            byte[] Doc() => Make(P(Begin(), Instr(" IF \""), Field(" MERGEFIELD CoShort "), Instr("\" = \"*Garcia*\" \"Is a Garcia\" \"Is not a Garcia\" "), Separate(), End()));
+            var yes = Text(Merge.Fill(Doc(), V(("CoShort", "Mary garcia Smith"))));
+            var no = Text(Merge.Fill(Doc(), V(("CoShort", "Mary Smith"))));
+            Check("contains: within the text, any case", yes == "Is a Garcia", yes);
+            Check("contains: not there", no == "Is not a Garcia", no);
         }
 
         // ---- A field list (Use a Field List...): names one a line, or every value of a CSV, once each
@@ -141,23 +141,23 @@ static class Program {
         // ---- IF: yes/no over two paragraphs, a comparison with text, wildcards, nested in a table cell
         {
             byte[] Doc() => Make(
-                P(R("Before "), Begin(), Instr(" IF "), Field(" MERGEFIELD IsGuar "), Instr(" = True \"First line")),
-                P(Instr("Second line\" \"No guaranty\" "), Separate(), R("(old result)"), End(), R(" after")),
+                P(R("Before "), Begin(), Instr(" IF "), Field(" MERGEFIELD IsPaid "), Instr(" = True \"First line")),
+                P(Instr("Second line\" \"Not paid\" "), Separate(), R("(old result)"), End(), R(" after")),
                 P(Begin(), Instr(" IF "), Field(" MERGEFIELD Status "), Instr(" <> \"LLC\" \"Not an LLC\" \"An LLC\" "), Separate(), End()),
                 P(Begin(), Instr(" IF "), Field(" MERGEFIELD Last "), Instr(" = \"Sm*\" \"Smith-like\" \"Other\" "), Separate(), End()),
-                Table(P(Begin(), Instr(" IF "), Field(" MERGEFIELD IsGuar "), Instr(" = \"True\" \"Cell yes\" \"Cell no\" "), Separate(), End())));
+                Table(P(Begin(), Instr(" IF "), Field(" MERGEFIELD IsPaid "), Instr(" = \"True\" \"Cell yes\" \"Cell no\" "), Separate(), End())));
             var fields = Merge.Scan(Doc());
-            Check("if: IsGuar is a yes/no field", fields.Any(f => f.Name == "IsGuar" && f.InCondition), Dump(fields));
+            Check("if: IsPaid is a yes/no field", fields.Any(f => f.Name == "IsPaid" && f.InCondition), Dump(fields));
             Check("if: Status (compared with LLC) is not yes/no", fields.Any(f => f.Name == "Status" && !f.InCondition), Dump(fields));
-            var yes = Text(Merge.Fill(Doc(), V(("IsGuar", "True"), ("Status", "LLC"), ("Last", "Smithers"))));
+            var yes = Text(Merge.Fill(Doc(), V(("IsPaid", "True"), ("Status", "LLC"), ("Last", "Smithers"))));
             Check("if true: text over two paragraphs kept", yes.Contains("Before First line\nSecond line after"), yes);
             Check("if: <> comparison", yes.Contains("An LLC"), yes);
             Check("if: wildcard", yes.Contains("Smith-like"), yes);
             Check("if: in a table cell", yes.Contains("Cell yes"), yes);
-            var no = Text(Merge.Fill(Doc(), V(("IsGuar", "False"), ("Status", "Inc."), ("Last", "Jones"))));
-            Check("if false: one paragraph, other text", no.Contains("Before No guaranty after") && !no.Contains("First line"), no);
+            var no = Text(Merge.Fill(Doc(), V(("IsPaid", "False"), ("Status", "Inc."), ("Last", "Jones"))));
+            Check("if false: one paragraph, other text", no.Contains("Before Not paid after") && !no.Contains("First line"), no);
             Check("if false: comparisons", no.Contains("Not an LLC") && no.Contains("Other") && no.Contains("Cell no"), no);
-            Check("if: no field left", FieldCount(Merge.Fill(Doc(), V(("IsGuar", "True")))) == 0, "");
+            Check("if: no field left", FieldCount(Merge.Fill(Doc(), V(("IsPaid", "True")))) == 0, "");
         }
 
         // ---- = formulas around merge fields
@@ -199,23 +199,27 @@ static class Program {
             Check("placeholders: «Plain» and {{ a.b }} stay", text.Contains("«Plain» text and {{ a.b }} stay"), text);
         }
 
-        // ---- A Jinja template's {{ }} are left for dAHKxodusPro
+        // ---- A document an extension says is its own template (Merge.IsTemplateText): its {{ }} are left for it
         {
-            var doc = Make(P(R("{% if x %}{{Name}}{% endif %}")));
-            Check("jinja: no placeholders", Merge.Scan(doc).Count == 0, Dump(Merge.Scan(doc)));
+            var doc = Make(P(R("#template")), P(R("Dear {{Name}}")));
+            Check("extension template: none, placeholders as usual", Merge.Scan(doc).Count == 1, Dump(Merge.Scan(doc)));
+            Merge.IsTemplateText = text => text == "#template";
+            try {
+                Check("extension template: no placeholders", Merge.Scan(doc).Count == 0, Dump(Merge.Scan(doc)));
+            } finally { Merge.IsTemplateText = null; }
         }
 
         // ---- Content controls: by tag, by title, bound to custom XML; block and inline
         {
-            var doc = Make(P(R("Borrower: "), Sdt(Pr(tag: "Borrower"), R("Click or tap here to enter text."))),
-                P(R("Day "), Sdt(Pr(alias: "Due day"), R("[day]")), R(" and again "), Sdt(Pr(xpath: "/ns0:Loan[1]/ns0:FillDay[1]"), R("x"))),
+            var doc = Make(P(R("Customer: "), Sdt(Pr(tag: "Customer"), R("Click or tap here to enter text."))),
+                P(R("Day "), Sdt(Pr(alias: "Due day"), R("[day]")), R(" and again "), Sdt(Pr(xpath: "/ns0:Order[1]/ns0:FillDay[1]"), R("x"))),
                 Sdt(Pr(tag: "Notice"), P(R("Old notice"))),
                 P(R("Untagged: "), Sdt(Pr(), R("stays"))));
             var fields = Merge.Scan(doc);
-            Check("controls: scan", fields.Select(f => f.Name).OrderBy(n => n).SequenceEqual(new[] { "Borrower", "Due day", "FillDay", "Notice" }), Dump(fields));
-            var merged = Merge.Fill(doc, V(("Borrower", "Ann"), ("Due day", "5th"), ("FillDay", "5th"), ("Notice", "Line one\nLine two")));
+            Check("controls: scan", fields.Select(f => f.Name).OrderBy(n => n).SequenceEqual(new[] { "Customer", "Due day", "FillDay", "Notice" }), Dump(fields));
+            var merged = Merge.Fill(doc, V(("Customer", "Ann"), ("Due day", "5th"), ("FillDay", "5th"), ("Notice", "Line one\nLine two")));
             var text = Text(merged);
-            Check("controls: inline values", text.Contains("Borrower: Ann") && text.Contains("Day 5th and again 5th"), text);
+            Check("controls: inline values", text.Contains("Customer: Ann") && text.Contains("Day 5th and again 5th"), text);
             Check("controls: block value with a line break", text.Contains("Line one") && text.Contains("Line two") && !text.Contains("Old notice"), text);
             Check("controls: filled ones removed, others kept", Count(merged, "sdt") == 1 && text.Contains("Untagged: stays"), text);
         }
@@ -256,35 +260,35 @@ static class Program {
         Check("pasted: tabs, a repeated column renamed", pasted.Columns.SequenceEqual(new[] { "First Name", "Last", "First Name 2" }) && pasted.Row(0)["Last"] == "Smith", string.Join("|", pasted.Columns));
 
         // JSON: wrapped array, nested object, booleans, numbers, null
-        var json = MergeData.Json("{\"count\":2,\"loans\":[{\"Bo\":{\"Full\":\"Ann\"},\"IsGuar\":true,\"Rate\":6.5},{\"Bo\":{\"Full\":\"Bob\"},\"IsGuar\":false,\"Extra\":null}]}", "j");
-        Check("json: columns from all objects, nested a.b", json.Columns.SequenceEqual(new[] { "Bo.Full", "IsGuar", "Rate", "Extra" }), string.Join("|", json.Columns));
-        Check("json: values", json.Row(0)["Bo.Full"] == "Ann" && json.Row(0)["IsGuar"] == "True" && json.Row(0)["Rate"] == "6.5" && json.Row(1)["Rate"] == "", string.Join("|", json.Rows[0]));
+        var json = MergeData.Json("{\"count\":2,\"orders\":[{\"Cu\":{\"Full\":\"Ann\"},\"IsPaid\":true,\"Price\":6.5},{\"Cu\":{\"Full\":\"Bob\"},\"IsPaid\":false,\"Extra\":null}]}", "j");
+        Check("json: columns from all objects, nested a.b", json.Columns.SequenceEqual(new[] { "Cu.Full", "IsPaid", "Price", "Extra" }), string.Join("|", json.Columns));
+        Check("json: values", json.Row(0)["Cu.Full"] == "Ann" && json.Row(0)["IsPaid"] == "True" && json.Row(0)["Price"] == "6.5" && json.Row(1)["Price"] == "", string.Join("|", json.Rows[0]));
 
         // Excel: shared strings, inline string, booleans, a date, a gap in the columns, two sheets
         var xlsx = Path.Combine(dir, "book.xlsx");
         MakeXlsx(xlsx);
-        Check("xlsx: sheets", MergeData.Tables(xlsx).SequenceEqual(new[] { "Loans", "Other" }), string.Join("|", MergeData.Tables(xlsx)));
-        var x = MergeData.Load(xlsx, "Loans");
-        Check("xlsx: columns (a gap: Column 3)", x.Columns.SequenceEqual(new[] { "Name", "Amount", "Column 3", "Due", "Guar" }), string.Join("|", x.Columns));
+        Check("xlsx: sheets", MergeData.Tables(xlsx).SequenceEqual(new[] { "Orders", "Other" }), string.Join("|", MergeData.Tables(xlsx)));
+        var x = MergeData.Load(xlsx, "Orders");
+        Check("xlsx: columns (a gap: Column 3)", x.Columns.SequenceEqual(new[] { "Name", "Amount", "Column 3", "Due", "Paid" }), string.Join("|", x.Columns));
         var due = new DateTime(2026, 11, 25).ToString("d", System.Globalization.CultureInfo.CurrentCulture);
-        Check("xlsx: values", x.Rows.Count == 1 && x.Row(0)["Name"] == "Ann" && x.Row(0)["Amount"] == "1234.5" && x.Row(0)["Due"] == due && x.Row(0)["Guar"] == "True",
+        Check("xlsx: values", x.Rows.Count == 1 && x.Row(0)["Name"] == "Ann" && x.Row(0)["Amount"] == "1234.5" && x.Row(0)["Due"] == due && x.Row(0)["Paid"] == "True",
             x.Rows.Count > 0 ? string.Join("|", x.Rows[0]) : "no rows");
         Check("xlsx: the other sheet", MergeData.Load(xlsx, "Other").Row(0)["Z"] == "inline", "");
         // A range: its first row the names, from its left column; $ ignored; reversed corners
-        var ranged = MergeData.Load(xlsx, "Loans", "B1:D2");
+        var ranged = MergeData.Load(xlsx, "Orders", "B1:D2");
         Check("xlsx range: columns", ranged.Columns.SequenceEqual(new[] { "Amount", "Column 2", "Due" }), string.Join("|", ranged.Columns));
         Check("xlsx range: values", ranged.Rows.Count == 1 && ranged.Row(0)["Amount"] == "1234.5" && ranged.Row(0)["Due"] == due, ranged.Rows.Count > 0 ? string.Join("|", ranged.Rows[0]) : "no rows");
-        Check("xlsx range: $ and reversed", MergeData.Load(xlsx, "Loans", "$E$2:$A$1").Columns.SequenceEqual(x.Columns), "");
-        Check("xlsx range: a header row only", MergeData.Load(xlsx, "Loans", "A1:B1").Rows.Count == 0, "");
+        Check("xlsx range: $ and reversed", MergeData.Load(xlsx, "Orders", "$E$2:$A$1").Columns.SequenceEqual(x.Columns), "");
+        Check("xlsx range: a header row only", MergeData.Load(xlsx, "Orders", "A1:B1").Rows.Count == 0, "");
         static bool Refused(Action a) { try { a(); return false; } catch (ArgumentException) { return true; } }
-        Check("range refused: not a range, or not Excel", Refused(() => MergeData.Load(xlsx, "Loans", "A1-B2")) && Refused(() => MergeData.Load(csvPathForRange(dir), "", "A1:B2")), "");
+        Check("range refused: not a range, or not Excel", Refused(() => MergeData.Load(xlsx, "Orders", "A1-B2")) && Refused(() => MergeData.Load(csvPathForRange(dir), "", "A1:B2")), "");
         static string csvPathForRange(string dir) { var p = Path.Combine(dir, "range.csv"); File.WriteAllText(p, "a,b\n1,2\n"); return p; }
 
         // A merge from a row: names matched ignoring case and spaces
-        var doc = Make(P(Field(" MERGEFIELD BoFull "), R(" owes "), Field(" MERGEFIELD Amount \\# $#,##0.00 ")));
+        var doc = Make(P(Field(" MERGEFIELD CuFull "), R(" paid "), Field(" MERGEFIELD Amount \\# $#,##0.00 ")));
         var row = x.Row(0);
-        var values = Merge.Scan(doc).ToDictionary(f => f.Name, f => row.FirstOrDefault(kv => MergeData.Key(kv.Key) == MergeData.Key(f.Name == "BoFull" ? "Name" : f.Name)).Value ?? "");
-        Check("row merge: values from a row", Text(Merge.Fill(doc, values)) == "Ann owes $1,234.50", Text(Merge.Fill(doc, values)));
+        var values = Merge.Scan(doc).ToDictionary(f => f.Name, f => row.FirstOrDefault(kv => MergeData.Key(kv.Key) == MergeData.Key(f.Name == "CuFull" ? "Name" : f.Name)).Value ?? "");
+        Check("row merge: values from a row", Text(Merge.Fill(doc, values)) == "Ann paid $1,234.50", Text(Merge.Fill(doc, values)));
         // All rows in one document (as the host does it: DocumentBuilder, each row's sections kept)
         {
             var letter = Make(P(R("Dear "), Field(" MERGEFIELD Name ")), P(R("Body")));
@@ -294,23 +298,23 @@ static class Program {
             Check("one document: every row, in order", text.Contains("Dear Ann") && text.IndexOf("Dear Bob") > text.IndexOf("Dear Ann") && text.IndexOf("Dear Cy") > text.IndexOf("Dear Bob"), text);
             Check("one document: a section per row (each starts a page)", Count(all, "sectPr") == 3 && FieldCount(all) == 0, Count(all, "sectPr").ToString());
         }
-        Check("key: case, spaces, _ - . ignored", MergeData.Key("Bo Full") == MergeData.Key("bo_full") && MergeData.Key("Bo.Full") == "bofull", "");
+        Check("key: case, spaces, _ - . ignored", MergeData.Key("Cu Full") == MergeData.Key("cu_full") && MergeData.Key("Cu.Full") == "cufull", "");
 
         // Access: a database made here through ADOX (only where the Access Database Engine is)
         if (!MergeData.AccessAvailable) { Console.WriteLine("skip   access: no Access Database Engine on this computer"); return; }
-        var accdb = Path.Combine(dir, "loans.accdb");
+        var accdb = Path.Combine(dir, "orders.accdb");
         try {
             File.Delete(accdb);
             MakeAccdb(accdb);
             var tables = MergeData.Tables(accdb);
-            Check("access: tables and queries", tables.SequenceEqual(new[] { "Loans", "qGuaranteed" }), string.Join("|", tables));
-            var a = MergeData.Load(accdb, "Loans");
-            Check("access: columns", a.Columns.SequenceEqual(new[] { "ID", "BoFull", "Principal", "IsGuar", "Signed" }), string.Join("|", a.Columns));
-            var signed = new DateTime(2026, 11, 25).ToString("d", System.Globalization.CultureInfo.CurrentCulture);
-            Check("access: values (Yes/No as True/False, a date, a currency)", a.Rows.Count == 2 && a.Row(0)["BoFull"] == "Ann" && a.Row(0)["Principal"] == "125000" && a.Row(0)["IsGuar"] == "True" && a.Row(0)["Signed"] == signed && a.Row(1)["IsGuar"] == "False",
+            Check("access: tables and queries", tables.SequenceEqual(new[] { "Orders", "qPaid" }), string.Join("|", tables));
+            var a = MergeData.Load(accdb, "Orders");
+            Check("access: columns", a.Columns.SequenceEqual(new[] { "ID", "CuFull", "Total", "IsPaid", "Placed" }), string.Join("|", a.Columns));
+            var placed = new DateTime(2026, 11, 25).ToString("d", System.Globalization.CultureInfo.CurrentCulture);
+            Check("access: values (Yes/No as True/False, a date, a currency)", a.Rows.Count == 2 && a.Row(0)["CuFull"] == "Ann" && a.Row(0)["Total"] == "125000" && a.Row(0)["IsPaid"] == "True" && a.Row(0)["Placed"] == placed && a.Row(1)["IsPaid"] == "False",
                 a.Rows.Count > 0 ? string.Join("|", a.Rows[0]) : "no rows");
-            var q = MergeData.Load(accdb, "qGuaranteed");
-            Check("access: a saved query", q.Rows.Count == 1 && q.Row(0)["BoFull"] == "Ann", q.Rows.Count.ToString());
+            var q = MergeData.Load(accdb, "qPaid");
+            Check("access: a saved query", q.Rows.Count == 1 && q.Row(0)["CuFull"] == "Ann", q.Rows.Count.ToString());
         } catch (Exception ex) {
             Check("access", false, ex.ToString());
         }
@@ -323,8 +327,8 @@ static class Program {
         const string ns = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
         var s1 = book.AddNewPart<WorksheetPart>();
         var s2 = book.AddNewPart<WorksheetPart>();
-        Xml(book, $"<workbook {ns}><sheets><sheet name=\"Loans\" sheetId=\"1\" r:id=\"{book.GetIdOfPart(s1)}\"/><sheet name=\"Other\" sheetId=\"2\" r:id=\"{book.GetIdOfPart(s2)}\"/></sheets></workbook>");
-        Xml(book.AddNewPart<SharedStringTablePart>(), $"<sst {ns}><si><t>Name</t></si><si><t>Amount</t></si><si><t>Due</t></si><si><t>Guar</t></si><si><t>Ann</t></si></sst>");
+        Xml(book, $"<workbook {ns}><sheets><sheet name=\"Orders\" sheetId=\"1\" r:id=\"{book.GetIdOfPart(s1)}\"/><sheet name=\"Other\" sheetId=\"2\" r:id=\"{book.GetIdOfPart(s2)}\"/></sheets></workbook>");
+        Xml(book.AddNewPart<SharedStringTablePart>(), $"<sst {ns}><si><t>Name</t></si><si><t>Amount</t></si><si><t>Due</t></si><si><t>Paid</t></si><si><t>Ann</t></si></sst>");
         Xml(book.AddNewPart<WorkbookStylesPart>(), $"<styleSheet {ns}><cellXfs count=\"2\"><xf numFmtId=\"0\"/><xf numFmtId=\"14\" applyNumberFormat=\"1\"/></cellXfs></styleSheet>");
         Xml(s1, $"<worksheet {ns}><sheetData>" +
             "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c><c r=\"D1\" t=\"s\"><v>2</v></c><c r=\"E1\" t=\"s\"><v>3</v></c></row>" +
@@ -338,10 +342,10 @@ static class Program {
         var provider = Type.GetTypeFromProgID("Microsoft.ACE.OLEDB.16.0") != null ? "Microsoft.ACE.OLEDB.16.0" : "Microsoft.ACE.OLEDB.12.0";
         var conn = catalog.GetType().InvokeMember("Create", System.Reflection.BindingFlags.InvokeMethod, null, catalog, [$"Provider={provider};Data Source={path};"])!;
         void Exec(string sql) => conn.GetType().InvokeMember("Execute", System.Reflection.BindingFlags.InvokeMethod, null, conn, [sql]);
-        Exec("CREATE TABLE Loans (ID COUNTER PRIMARY KEY, BoFull TEXT(100), Principal CURRENCY, IsGuar YESNO, Signed DATETIME)");
-        Exec("INSERT INTO Loans (BoFull, Principal, IsGuar, Signed) VALUES ('Ann', 125000, True, #2026-11-25#)");
-        Exec("INSERT INTO Loans (BoFull, Principal, IsGuar, Signed) VALUES ('Bob', 5000.5, False, NULL)");
-        Exec("CREATE VIEW qGuaranteed AS SELECT * FROM Loans WHERE IsGuar = True");
+        Exec("CREATE TABLE Orders (ID COUNTER PRIMARY KEY, CuFull TEXT(100), Total CURRENCY, IsPaid YESNO, Placed DATETIME)");
+        Exec("INSERT INTO Orders (CuFull, Total, IsPaid, Placed) VALUES ('Ann', 125000, True, #2026-11-25#)");
+        Exec("INSERT INTO Orders (CuFull, Total, IsPaid, Placed) VALUES ('Bob', 5000.5, False, NULL)");
+        Exec("CREATE VIEW qPaid AS SELECT * FROM Orders WHERE IsPaid = True");
         conn.GetType().InvokeMember("Close", System.Reflection.BindingFlags.InvokeMethod, null, conn, null);
         System.Runtime.InteropServices.Marshal.FinalReleaseComObject(conn);
         System.Runtime.InteropServices.Marshal.FinalReleaseComObject(catalog);
