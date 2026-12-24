@@ -308,8 +308,9 @@ static class Hotstrings {
             if (!p.WaitForExit(15_000)) { try { p.Kill(); } catch (InvalidOperationException) { } return Lang.T("hot.checkSlow"); }
             if (p.ExitCode == 0) return null;
             var said = (output.Result + errors.Result).Replace(path, "").Trim();
-            var at = Regex.Match(said, @"\((\d+)\)");
-            if (at.Success && int.TryParse(at.Groups[1].Value, out var line) && lines.FirstOrDefault(l => line >= l.First && line <= l.Last) is { H: { } h })
+            // (the line: AutoHotkey says "(60)", Keysharp "60:12:")
+            var at = Regex.Match(said, @"\((\d+)\)|(?<!\S)(\d+):\d+:");
+            if (at.Success && int.TryParse(at.Groups[1].Success ? at.Groups[1].Value : at.Groups[2].Value, out var line) && lines.FirstOrDefault(l => line >= l.First && line <= l.Last) is { H: { } h })
                 return Lang.T("hot.checkFailedAt", h.Abbreviation, said);
             return Lang.T("hot.checkFailed", said);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) {
