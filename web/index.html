@@ -8,6 +8,10 @@
   /* Save stays in the File menu and on Ctrl+S, not in the title bar; Settings has a gear there instead. */
   #app .dxr-quick [data-dxr="save"] { display: none; }
   #app .dax-settings { font-size: 22px; line-height: 1; padding: 0 6px; }
+  /* The status message in the title bar: the editor's ribbon cuts it at 42 characters even with room beside it; here
+     it takes the room it needs (up to almost half the window), "..." only when the window is too narrow; its title
+     holds the whole message (a hover shows it). */
+  #app .dxr-titlebar .dxr-status { flex: 0 1 auto; min-width: 0; max-width: min(100ch, 45vw); }
   /* The Macros tab's list (as AhkWord's macros gallery): under its button, styled as the ribbon's File menu. */
   .dax-macromenu { position: fixed; }
   /* A section's heading in it (a subfolder of a macros folder, or an extension's folder): not a command. */
@@ -3113,6 +3117,8 @@ host?.addEventListener("message", async (e) => {
       snapshot(m.id);
     } else if (m.type === "status") {
       ribbon.setStatus(m.text);
+      const status = ribbon.control?.("status");
+      if (status) status.title = m.text ?? "";
     } else if (m.type === "notice") {    // (the host: "Converted from report.doc…")
       showNotice(m.text);
     } else if (m.type === "applyView") {    // a script's Doc.SetView: page view or continuous, and the zoom
