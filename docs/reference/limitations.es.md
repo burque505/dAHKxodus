@@ -11,7 +11,8 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 ## Documentos largos
 
 - Un documento largo muestra pronto sus primeras páginas; hasta que se compone el resto, esas páginas son de solo lectura.
-- En la vista de página, una edición que desborda una página vuelve a componer todo el documento: en un documento largo, eso es una pausa.
+- En la vista de página, una edición que desborda una página vuelve a componer las páginas desde ahí en cuanto usted hace una pausa o, cuando eso no es posible, todo el documento: en un documento largo, eso es una pausa.
+- En la vista de página, un párrafo con una imagen, un cuadro de texto o bordes, uno junto a una imagen flotante, o uno en una tabla o en columnas no se divide entre dos páginas: pasa entero a la página siguiente, y uno más largo que una página queda cortado ahí. Imprimir y PDF dividen los párrafos como Word.
 
 ## Interfaz
 

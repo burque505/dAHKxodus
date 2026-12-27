@@ -4,7 +4,7 @@
 
 The **View** tab:
 
-- **Page view** shows the pages as they print; **Continuous** shows one long sheet.
+- **Page view** shows the pages as they print; **Continuous** shows one long sheet. A paragraph that doesn't fit runs on to the next page, as in Word, and is still edited as one paragraph.
 - **Zoom**, **Page width** (the page as wide as the window, kept as it resizes) and **One page**.
 - **Outline** (see [Outline View](#outline-view)), the **Navigation Pane**, the **Ruler**, **Bookmarks**, the status bar and the theme.
 
