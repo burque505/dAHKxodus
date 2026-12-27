@@ -11,7 +11,8 @@ dAHKxodus is a preview: most of what a word processor needs is there, and some i
 ## Long documents
 
 - A long document shows its first pages early; until the rest is laid out, those pages are read-only.
-- In page view, an edit that overfills a page lays out the whole document again: on a long document, that is a pause.
+- In page view, an edit that overfills a page lays out the pages from there on again once you pause, or, when that isn't possible, the whole document: on a long document, that is a pause.
+- In page view, a paragraph with a picture, a text box or borders, one beside a floating picture, or one in a table or in columns isn't divided between two pages: it moves whole to the next page, and one longer than a page is cut off there. Print and PDF divide paragraphs as Word does.
 
 ## Interface
 

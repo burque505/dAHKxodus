@@ -4,7 +4,7 @@
 
 La pestaña **Vista**:
 
-- **Vista de página** muestra las páginas como se imprimen; **Continua** muestra una sola hoja larga.
+- **Vista de página** muestra las páginas como se imprimen; **Continua** muestra una sola hoja larga. Un párrafo que no cabe continúa en la página siguiente, como en Word, y se sigue editando como un solo párrafo.
 - **Zoom**, **Ancho de página** (la página tan ancha como la ventana, también al redimensionarla) y **Una página**.
 - **Esquema** (vea [Vista Esquema](#outline-view)), el **Panel de navegación**, la **Regla**, los **Marcadores**, la barra de estado y el tema.
 

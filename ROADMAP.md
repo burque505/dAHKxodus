@@ -66,8 +66,8 @@ needs fixes first). Opening OpenDocument text (.odt) is done, through Reglet (al
 main converters can't read), and Save a Copy As writes RTF through Reglet.
 
 Alongside every milestone: faster opening of long documents, and the fork kept level with Docxodus itself; in page
-view, laying out only the pages from an edit on (today an edit that overfills a page lays out the whole document
-again, a pause on long documents).
+view, laying out only the pages from an edit on (done for most edits; the others lay out the whole document again, a
+pause on long documents).
 
 ## Smaller downloads
 

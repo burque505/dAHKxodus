@@ -1858,6 +1858,8 @@ async function preparePrint(id) {
   try {
     if (!ribbon?.editor) throw new Error("nothing is open");
     if (!viewBeforePrint) viewBeforePrint = viewState();
+    // (a paragraph that runs on across pages is one block that reaches over them, which paper cannot take: whole again)
+    ribbon.editor.setSplitParagraphs?.(false);
     // (formatting marks, the ruler and the side panes never print, as in Word: off for the print, back after it)
     applyView({ paginated: true, zoom: 1, marks: false, ruler: false, nav: false, styles: false });
     // (the pages are laid out over a few frames; wait until their count stops changing, at most 3 s)
@@ -1901,14 +1903,15 @@ function printDone() {
   if (!viewBeforePrint) return;
   const before = viewBeforePrint;
   viewBeforePrint = null;
+  ribbon?.editor?.setSplitParagraphs?.(true);
   applyView(before);
 }
 window.addEventListener("afterprint", () => printDone());
 
 // --- Print and Export to PDF, the document or the document showing markup (Word's Save as PDF > Options): the
 // engine's export (convertDocxToPaginatedHtml) lays the document out again from the bytes Save would write, as Word
-// lays it out: a paragraph runs on to the next page (the page view never splits one, and on a long document runs pages
-// longer than Word). The document has its tracked changes as accepted and no comments; showing markup, its changes are
+// lays it out: a paragraph runs on to the next page in an element of its own, and a table's rows and cells break as in
+// Word. The document has its tracked changes as accepted and no comments; showing markup, its changes are
 // marked as Word prints them and its comments are in balloons beside each page (Word's All Markup print; a comment cut
 // short there is printed in full on pages after the last, as Word's Print to PDF does) or listed after the text. The
 // host prints the standalone HTML it answers (exportHtml); the editor's view is not touched. The page view's own pages
@@ -1951,7 +1954,7 @@ async function exportPages(id, layout, title, follow) {
     }
     const markup = layout !== "";
     // Word's "Update fields before printing": contents, cross-references and page references made current from pages
-    // laid out as these are (paragraphs split, changes drawn or not); no edit when the document has none to change.
+    // laid out as these are (paragraphs in pieces, changes drawn or not); no edit when the document has none to change.
     ribbon.updateFields?.("all", { splitParagraphs: true, trackedChanges: markup });
     const bytes = ribbon.save();
     exportBrowser ??= await import("./node_modules/docxodus/dist/export-browser.bundle.js");
