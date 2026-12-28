@@ -16,7 +16,7 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 
 ## Edición
 
-- Mientras un encabezado o pie de página está abierto para editarlo, una tabla que contenga se muestra como sus párrafos, uno debajo de otro; la tabla en sí se conserva.
+- Mientras un encabezado o pie de página está abierto para editarlo, una tabla que contenga se muestra como sus párrafos, uno debajo de otro, que pueden tapar texto de la página; la tabla en sí se conserva.
 - Con el Control de cambios activado, no se puede eliminar una selección cuyo primer párrafo es el último antes de un salto de sección.
 
 ## Interfaz

@@ -16,7 +16,7 @@ dAHKxodus is a preview: most of what a word processor needs is there, and some i
 
 ## Editing
 
-- While a header or footer is open for editing, a table in it is shown as its paragraphs, one below the other; the table itself is kept.
+- While a header or footer is open for editing, a table in it is shown as its paragraphs, one below the other, which can cover text of the page; the table itself is kept.
 - With Track changes on, a selection whose first paragraph is the last one before a section break can't be deleted.
 
 ## Interface
