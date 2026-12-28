@@ -16,6 +16,10 @@
 
 **Propiedades de tabla…** es el cuadro de Word: el ancho, la alineación y la sangría de la tabla, sus márgenes de celda predeterminados y el texto alternativo; el alto de la fila y si puede dividirse entre páginas; el ancho de la columna; la alineación vertical de la celda.
 
+## Moverse por una tabla
+
+Las teclas de dirección se mueven como en Word: Arriba y Abajo van a la celda de arriba o de abajo, en la columna del cursor, y entran en la tabla y salen de ella; Izquierda y Derecha van de celda en celda; Ctrl+Arriba y Ctrl+Abajo van de párrafo en párrafo.
+
 ## Seleccionar celdas
 
 Seleccione celdas como en Word: arrastrando por las celdas, con Mayús+clic, o con una selección que va de un párrafo a una tabla. El controlador **⊞** de la esquina superior izquierda de una tabla (visible mientras el ratón está sobre la tabla o el cursor dentro; una tabla anidada tiene el suyo) selecciona la tabla entera, y **Tabla > Seleccionar ▾** selecciona la celda, la columna, la fila o la tabla del cursor.
