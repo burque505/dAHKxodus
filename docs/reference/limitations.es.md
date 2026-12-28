@@ -14,6 +14,11 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 - En la vista de página, una edición que desborda una página vuelve a componer las páginas desde ahí en cuanto usted hace una pausa o, cuando eso no es posible, todo el documento: en un documento largo, eso es una pausa.
 - En la vista de página, un párrafo con una imagen, un cuadro de texto o bordes, uno junto a una imagen flotante, o uno en una tabla o en columnas no se divide entre dos páginas: pasa entero a la página siguiente, y uno más largo que una página queda cortado ahí. Imprimir y PDF dividen los párrafos como Word.
 
+## Edición
+
+- Mientras un encabezado o pie de página está abierto para editarlo, una tabla que contenga se muestra como sus párrafos, uno debajo de otro; la tabla en sí se conserva.
+- Con el Control de cambios activado, no se puede eliminar una selección cuyo primer párrafo es el último antes de un salto de sección.
+
 ## Interfaz
 
 - La Referencia de la API de esta documentación está en inglés, como los nombres de las macros que trae dAHKxodus.

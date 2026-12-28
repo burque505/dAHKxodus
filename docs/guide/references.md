@@ -4,6 +4,8 @@
 
 **References > Insert Footnote** and **Insert Endnote** cite a new note at the caret.
 
+To delete a note, delete its number in the text, as in Word: Backspace just after it (or Delete just before it) selects the number, and pressed again deletes it with its note.
+
 ## Links and bookmarks
 
 **Insert > Link** links the selection to a web address, or to a bookmark in this document; **Unlink** removes the link and keeps its text.

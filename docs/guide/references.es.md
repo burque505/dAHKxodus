@@ -4,6 +4,8 @@
 
 **Referencias > Insertar nota al pie** e **Insertar nota al final** citan una nota nueva en el cursor.
 
+Para eliminar una nota, elimine su número en el texto, como en Word: Retroceso justo después de él (o Suprimir justo antes) selecciona el número y, pulsado otra vez, lo elimina con su nota.
+
 ## Vínculos y marcadores
 
 **Insertar > Vínculo** vincula la selección a una dirección web, o a un marcador de este documento; **Quitar vínculo** quita el vínculo y conserva su texto.
