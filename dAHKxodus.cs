@@ -44,6 +44,7 @@
 #load "host\OpenDialog.cs"
 #load "host\Theme.cs"
 #load "host\Extensions.cs"
+#load "host\TableMenu.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -332,7 +333,7 @@ class MainForm : Form {
         // The right-click menu keeps the editing items (cut, copy, paste, spelling, emoji) and loses the browser's:
         // Refresh and Back would reload the editor and lose the document's changes without asking; Save as, Print,
         // Inspect and the rest are the page's, not the document's.
-        cw.ContextMenuRequested += (s, e) => {
+        cw.ContextMenuRequested += async (s, e) => {
             var items = e.MenuItems;
             for (var i = items.Count - 1; i >= 0; i--)
                 if (BrowserMenuItems.Contains(items[i].Name)) items.RemoveAt(i);
@@ -341,7 +342,16 @@ class MainForm : Form {
                 if (items[i].Kind == CoreWebView2ContextMenuItemKind.Separator
                     && (i == 0 || i == items.Count - 1 || items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator))
                     items.RemoveAt(i);
-            if (items.Count == 0) e.Handled = true;    // (nothing left: no empty menu)
+            // In a table: Word's table commands after them (host\TableMenu.cs). The page is asked first, so the menu waits.
+            var wait = e.GetDeferral();
+            try {
+                if (await PageCallAsync("window.dax && window.dax.tableMenu ? window.dax.tableMenu() : null") is JsonObject table) {
+                    void Run(TableMenuEntry entry) => _ = RunTableMenuAsync(entry);
+                    if ((bool?)table["selected"] ?? false) TableMenu.OfferCutAndCopy(items, cw.Environment, Run);
+                    TableMenu.AddTo(items, cw.Environment, TableMenu.Entries(table), Run);
+                }
+                if (items.Count == 0) e.Handled = true;    // (nothing left: no empty menu)
+            } catch (Exception ex) { Log("table menu: " + ex.Message); } finally { wait.Complete(); }
         };
         // The editing session runs here, in .NET, not in the page's WASM runtime: the page calls the engine through
         // this object (chrome.webview.hostObjects.sync.engine). DAHKXODUS_ENGINE=wasm keeps it in the page, to compare.
@@ -373,6 +383,36 @@ class MainForm : Form {
         if (measureOut == "" && AppTheme.Current.Dark) query.Add("theme=" + AppTheme.Current.Name);
         cw.Navigate("https://app.example/index.html" + (query.Count == 0 ? "" : "?" + string.Join("&", query)));
     }
+
+    // A table command chosen in the right-click menu.
+    async Task RunTableMenuAsync(TableMenuEntry entry) {
+        try {
+            switch (entry.Command) {
+                case TableMenu.SplitDialog or TableMenu.PropertiesDialog:
+                    await PageCallAsync($"window.dax.tableDialog({JsonSerializer.Serialize(entry.Command)})");
+                    break;
+                case TableMenu.Cut or TableMenu.Copy:
+                    // (as the keys: the editor puts the cells on the clipboard in the browser's own copy and cut)
+                    foreach (var type in new[] { "rawKeyDown", "keyUp" })
+                        await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(entry.Command == TableMenu.Cut
+                            ? new { type, modifiers = 2, windowsVirtualKeyCode = 0x58, code = "KeyX", key = "x" }
+                            : new { type, modifiers = 2, windowsVirtualKeyCode = 0x43, code = "KeyC", key = "c" }));
+                    break;
+                case TableMenu.MoreColors:
+                    using (var dialog = new ColorDialog { FullOpen = true, AnyColor = true, CustomColors = shadingColors })
+                        if (dialog.ShowDialog(this) == DialogResult.OK) {
+                            shadingColors = dialog.CustomColors;
+                            await EditorAsync("cellShading", new() { ["fill"] = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}" });
+                        }
+                    break;
+                default:
+                    await EditorAsync(entry.Command, entry.Args?.DeepClone() as JsonObject);
+                    break;
+            }
+            Log("table menu: " + entry.Command);
+        } catch (Exception ex) { Log($"table menu, {entry.Command}: {ex.Message}"); ShowStatus(Lang.T("tableMenu.refused")); }
+    }
+    int[] shadingColors = Array.Empty<int>();    // (the color dialog's custom colors, kept while the window is open)
 
     // The browser's own right-click items (WebView2's names), taken off the menu.
     static readonly HashSet<string> BrowserMenuItems = new(StringComparer.OrdinalIgnoreCase) {

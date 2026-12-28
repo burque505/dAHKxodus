@@ -886,6 +886,50 @@ async function tablePropertiesChecks() {
   return out.join(", ");
 }
 
+// The right-click menu's table commands: what the host is told at a cell and outside a table, the commands on the cells
+// selected (each one undo step), and the Split Cells dialog.
+async function tableMenuChecks() {
+  const out = [];
+  openInContinuousView();
+  ribbon.openBlank("table-menu.docx");
+  caretAtStart(); relabel();
+  await frame();
+  await ribbon.exec("table", { rows: 3, columns: 3 });
+  await frame();
+  const at = (el) => { el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return window.dax.tableMenu(); };
+  const grid = () => document.querySelector('#app td [data-anchor][contenteditable="true"]').closest("table");
+  const cell = (r, c) => grid().rows[r].cells[c];
+  const outside = [...document.querySelectorAll('#app [data-anchor][contenteditable="true"]')].find((b) => !b.closest("td"));
+  out.push(`outside ${outside && at(outside) === null ? "ok" : "FAILED"}`);
+  const info = at(cell(1, 1));
+  out.push(`in a cell ${info?.cells === 1 && info.tableRows === 3 && !info.atTop ? "ok" : `FAILED (${JSON.stringify(info)})`}`);
+  const known = new Set(ribbon.commands().map((c) => c.name));
+  const missing = ["insertColumn", "insertRow", "insertCells", "deleteRow", "deleteColumn", "deleteTable", "deleteCells", "mergeCells", "selectCells",
+    "cellAlignment", "textDirection", "tableBorders", "cellShading", "distributeRows", "distributeColumns", "autoFit", "repeatHeaderRow"].filter((n) => !known.has(n));
+  out.push(`commands ${missing.length ? `FAILED (${missing.join(" ")})` : "ok"}`);
+  const shape = () => [...grid().rows].map((tr) => [...tr.cells].map((c) => `${c.rowSpan}${c.colSpan}`).join(" ")).join("/");
+  const start = shape();
+  const steps = [["mergeCells", {}, "13/11 11 11/11 11 11"], ["insertRow", { where: "below" }, "11 11 11/11 11 11/11 11 11/11 11 11"], ["deleteRow", {}, "11 11 11/11 11 11"],
+    ["insertCells", { shift: "right" }, "11 11 11 11 11 11/11 11 11/11 11 11"], ["textDirection", { direction: "up" }, start], ["autoFit", { fit: "contents" }, start], ["distributeRows", {}, start]];
+  for (const [name, args, want] of steps) {
+    cell(0, 0).querySelector('[contenteditable="true"]').focus();
+    await ribbon.exec("selectCells", { part: "row" });
+    let got = "";
+    try { await ribbon.exec(name, args); await frame(); got = shape(); } catch (err) { got = err.message; }
+    if (name === "textDirection" && cell(0, 2).querySelectorAll("[data-docx-cell-direction]").length !== 1) got += " (not turned)";
+    ribbon.exec("undo");
+    await frame();
+    out.push(`${name} ${got === want && shape() === start ? "ok" : `FAILED (${got}, undone ${shape()})`}`);
+  }
+  cell(1, 1).querySelector('[contenteditable="true"]').focus();
+  const opened = window.dax.tableDialog("splitCellsDialog");
+  const dialog = document.querySelector('#app dialog[data-dxr="splitcellsdialog"]');
+  dialog?.querySelector('button[value="ok"]')?.click();
+  await frame();
+  out.push(`split dialog ${opened && !dialog.open && shape() === "11 12 11/11 11 11 11/11 12 11" ? "ok" : `FAILED (${shape()})`}`);
+  return out.join(", ");
+}
+
 // Line numbers: in page view, Continuous numbers each line in the margin, None takes them away, one undo brings them
 // back; in the continuous view none show.
 async function lineNumbersChecks() {
@@ -3256,6 +3300,7 @@ host?.addEventListener("message", async (e) => {
       post({ type: "log", text: "pictures: " + (await pictureChecks()) });
       post({ type: "log", text: "tab key: " + (await tabChecks()) });
       post({ type: "log", text: "table properties: " + (await tablePropertiesChecks()) });
+      post({ type: "log", text: "table menu: " + (await tableMenuChecks()) });
       post({ type: "log", text: "line numbers: " + (await lineNumbersChecks()) });
   post({ type: "log", text: "bookmarks: " + (await bookmarkChecks()) });
   post({ type: "log", text: "cross-references: " + (await crossRefChecks()) });
@@ -3456,8 +3501,13 @@ ribbon = mountRibbon("#app", {
 });
 // What the host asks: before it closes or replaces the document, and for scripts (Doc.ahk): an editor command by name
 // as the ribbon runs it (the rail and onCommand see it), and the list of them.
+let menuTarget = null;
+document.addEventListener("contextmenu", (e) => { menuTarget = e.target instanceof Element ? e.target : null; }, true);
 window.dax = {
   isDirty: () => !!ribbon?.isDirty,
+  // The table the right-click (or the menu key) is in, for the host's menu (host\TableMenu.cs); null outside one.
+  tableMenu: () => ribbon?.editor?.tableMenu(menuTarget) ?? null,
+  tableDialog: (which) => which === "splitCellsDialog" ? ribbon.openSplitCellsDialog() : ribbon.openTableDialog("table"),
   // (async: a command that takes a while, paste, answers when it is done; the host awaits it)
   exec: async (name, args) => {
     try {

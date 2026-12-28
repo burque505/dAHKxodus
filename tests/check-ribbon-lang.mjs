@@ -13,6 +13,7 @@ const { PARAGRAPH_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/nod
 const { COLUMNS_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-columns-dialog.js")).href);
 const { PICTURE_DIALOG_HTML, PICTURE_MENU_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-picture-dialog.js")).href);
 const { TABLE_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-table-dialog.js")).href);
+const { SPLIT_CELLS_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-split-cells-dialog.js")).href);
 const { LINE_NUMBERS_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-linenumbers-dialog.js")).href);
 const { TABS_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-tabs-dialog.js")).href);
 const { BOOKMARK_DIALOG_HTML } = await import(pathToFileURL(join(root, "web/node_modules/docxodus/dist/ribbon-bookmark-dialog.js")).href);
@@ -49,7 +50,7 @@ for (const t of Object.values(RULER_TEXTS ?? {})) FIND_TEXTS.add(t);
 for (const m of readFileSync(join(root, "web/node_modules/docxodus/dist/editor.js"), "utf8")
   .matchAll(/--docx-section-break-\w+, "([^"]+)"/g)) FIND_TEXTS.add(m[1]);
 const RIBBON_HTML = chrome + PARAGRAPH_DIALOG_HTML.replace(/<div class="dxr-dpreview"[\s\S]*?<\/div>/, "")
-  + LIST_DIALOG_HTML + COLUMNS_DIALOG_HTML + PICTURE_DIALOG_HTML + PICTURE_MENU_HTML + TABLE_DIALOG_HTML + LINE_NUMBERS_DIALOG_HTML + TABS_DIALOG_HTML + BOOKMARK_DIALOG_HTML + MERGE_FIELDS_PANE_HTML + ADDRESS_DIALOG_HTML + RULE_DIALOG_HTML + ENVELOPE_DIALOG_HTML + LABELS_DIALOG_HTML + CROSSREF_DIALOG_HTML + FONT_DIALOG_HTML
+  + LIST_DIALOG_HTML + COLUMNS_DIALOG_HTML + PICTURE_DIALOG_HTML + PICTURE_MENU_HTML + TABLE_DIALOG_HTML + SPLIT_CELLS_DIALOG_HTML + LINE_NUMBERS_DIALOG_HTML + TABS_DIALOG_HTML + BOOKMARK_DIALOG_HTML + MERGE_FIELDS_PANE_HTML + ADDRESS_DIALOG_HTML + RULE_DIALOG_HTML + ENVELOPE_DIALOG_HTML + LABELS_DIALOG_HTML + CROSSREF_DIALOG_HTML + FONT_DIALOG_HTML
   + STYLE_DIALOG_HTML.replace(/<div class="dxr-dpreview"[\s\S]*?<\/div>/, "") + COPY_STYLES_DIALOG_HTML + CAPTION_DIALOG_HTML + [...LIST_DIALOG_TEXTS, ...ADDRESS_DIALOG_TEXTS, ...ENVELOPE_DIALOG_TEXTS, ...LABELS_DIALOG_TEXTS, ...FIND_TEXTS].map((t) => `<span>${t}</span>`).join("");
 const decode = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&times;/g, "×").replace(/&amp;/g, "&")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ");
