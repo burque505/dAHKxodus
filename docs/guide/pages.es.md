@@ -34,11 +34,27 @@ En la vista de página, un salto de sección se muestra con su marca ¶; **Quita
 
 ## Encabezados y pies de página
 
-**Insertar > Encabezado** o **Pie de página** pone el cursor allí; aparece la pestaña **Encabezado y pie**:
+En la vista de página, haga doble clic en el margen superior o inferior de una página para abrir su encabezado o pie; si la página no tiene, se crea uno vacío. **Insertar > Encabezado** o **Pie de página** hace lo mismo en la página en la que está. Mientras está abierto, el texto de la página se ve gris y un clic en cualquier parte del margen pone el cursor en el encabezado o pie. **Esc** lo cierra, y el cursor vuelve a donde estaba en el texto.
+
+Mientras hay uno abierto aparece la pestaña **Encabezado y pie**:
 
 - **Número de página**, **Total de páginas**, **Página X de Y**;
 - **Primera página diferente** y **Pares e impares diferentes**;
+- **Igual que la sección anterior** (vea más abajo);
 - **Ir al encabezado**, **Ir al pie de página**, y **Cerrar encabezado y pie** (Esc).
+
+Haga **clic con el botón derecho** en un encabezado o pie para los mismos comandos. En uno cerrado, o en un margen vacío, el menú tiene **Editar encabezado** o **Editar pie de página** y un número de página: a la izquierda, en el centro o a la derecha, solo (1) o como Página 1 de 4. **Sustituir por el número de página** pone el número en lugar del texto que haya.
+
+### Un pie propio para una sección { #same-as-previous }
+
+Una sección nueva muestra el encabezado y el pie de la sección anterior: su etiqueta dice **Igual que la sección anterior**, y un cambio en uno cambia los dos. Para dar a un anexo su propio pie:
+
+1. Empiécelo con un salto de sección (**Saltos ▾ > Página siguiente**).
+2. Haga clic con el botón derecho en el pie del anexo y elija **Editar pie de página**.
+3. Haga clic otra vez con el botón derecho y desmarque **Igual que la sección anterior**. El anexo tiene ahora una copia del pie.
+4. Cambie la copia. El pie del contrato queda como estaba; las secciones que siguen al anexo muestran el del anexo.
+
+Márquelo de nuevo para mostrar el pie de la sección anterior; el propio de la sección se elimina (Deshacer lo recupera). Los encabezados y los pies van por separado, y también los de la primera página y los de las páginas pares. Está atenuado en la primera sección y mientras se controlan los cambios.
 
 **Números de página ▾ > Formato…** numera las páginas de la sección en un formato (1, a, i…), o las empieza en un número.
 
