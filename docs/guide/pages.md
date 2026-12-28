@@ -34,11 +34,27 @@ In page view, a section break is shown with its ¶ mark; **Remove section break*
 
 ## Headers and footers
 
-**Insert > Header** or **Footer** puts the caret there; the **Header & Footer** tab appears:
+In page view, double-click the top or bottom margin of a page to open its header or footer; a page that has none gets an empty one. **Insert > Header** or **Footer** does the same for the page you are on. While it is open the text of the page is gray, and a click anywhere in the margin puts the caret in the header or footer. **Esc** closes it, and the caret goes back to where it was in the text.
+
+The **Header & Footer** tab appears while one is open:
 
 - **Page number**, **Total pages**, **Page X of Y**;
 - **Different first page** and **Different odd & even pages**;
+- **Same as previous section** (see below);
 - **Go to Header**, **Go to Footer**, and **Close Header and Footer** (Esc).
+
+**Right-click** a header or footer for the same commands. On a closed one, or an empty margin, the menu has **Edit Header** or **Edit Footer** and a page number: left, center or right, alone (1) or as Page 1 of 4. **Replace with Page Number** puts the number in place of the text that is there.
+
+### A footer of its own for one section { #same-as-previous }
+
+A new section shows the header and footer of the section before it: its label says **Same as Previous Section**, and a change to one changes both. To give an exhibit its own footer:
+
+1. Start it with a section break (**Breaks ▾ > Next page**).
+2. Right-click the exhibit's footer and choose **Edit Footer**.
+3. Right-click it again and clear **Same as Previous Section**. The exhibit now has a copy of the footer.
+4. Change the copy. The agreement's footer stays as it was; the sections after the exhibit show the exhibit's.
+
+Tick it again to show the previous section's footer; the section's own is deleted (Undo brings it back). Headers and footers are separate, and so are the first page's and the even pages'. It is grayed in the first section, and while changes are tracked.
 
 **Page numbers ▾ > Format…** numbers the section's pages in a format (1, a, i…), or starts them at a number.
 

@@ -1343,5 +1343,18 @@
   "text direction": "dirección del texto",
   "distribute rows": "distribuir filas",
   "distribute columns": "distribuir columnas",
-  "AutoFit": "autoajustar"
+  "AutoFit": "autoajustar",
+  "Same as previous section": "Igual que la sección anterior",
+  "Show the previous section's header or footer in this section too. Clear it to give this section its own.": "Mostrar también en esta sección el encabezado o pie de la sección anterior. Desmárquelo para que esta sección tenga el suyo.",
+  "same as previous section": "igual que la sección anterior",
+  "First Page Header": "Encabezado de la primera página",
+  "First Page Footer": "Pie de la primera página",
+  "Even Page Header": "Encabezado de páginas pares",
+  "Even Page Footer": "Pie de páginas pares",
+  "{0}, Section {1}": "{0}, sección {1}",
+  "Same as Previous Section": "Igual que la sección anterior",
+  "Click to edit the header": "Haga clic para editar el encabezado",
+  "Click to edit the footer": "Haga clic para editar el pie de página",
+  "Double-click to add a header": "Haga doble clic para añadir un encabezado",
+  "Double-click to add a footer": "Haga doble clic para añadir un pie de página"
 }

@@ -930,6 +930,50 @@ async function tableMenuChecks() {
   return out.join(", ");
 }
 
+// The right-click menu of a page's header and footer: what the host is told in the bottom margin (closed, then open), its
+// commands, and Esc, which closes the footer and puts the cursor back where it was.
+async function headerFooterMenuChecks() {
+  const out = [];
+  const view = savedView.paginated;
+  openInContinuousView();
+  ribbon.openBlank("header-footer-menu.docx");
+  caretAtStart(); relabel();
+  await frame();
+  await ribbon.exec("pasteText", { text: "One\nTwo\nThree" });
+  await frame();
+  applyView({ paginated: true });
+  await frame(); await frame();
+  const at = () => {
+    const box = document.querySelector("#app .page-box");
+    box.scrollIntoView({ block: "end" });
+    const r = box.getBoundingClientRect(), x = r.left + r.width / 2, y = r.bottom - r.height * 0.05;
+    (document.elementFromPoint(x, y) ?? box).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    return window.dax.headerFooterMenu();
+  };
+  const block = () => { const n = getSelection().focusNode; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('[data-anchor][contenteditable="true"]'); };
+  const inFooter = () => !!block()?.closest(".page-footer");
+  const second = [...document.querySelectorAll('#app .page-content [data-anchor][contenteditable="true"]')].find((b) => b.textContent.startsWith("Two"));
+  second?.focus();
+  if (second) getSelection().collapse(second.querySelector("span")?.firstChild ?? second, 2);
+  await frame();
+  let info = at();
+  out.push(`closed ${info?.which === "footer" && !info.open && info.empty && !info.hasPrevious ? "ok" : `FAILED (${JSON.stringify(info)})`}`);
+  await ribbon.exec("goToHeaderFooter", { which: "footer", page: 1 });
+  await frame(); await frame();
+  info = at();
+  out.push(`open ${info?.open && inFooter() ? "ok" : `FAILED (${JSON.stringify(info)}, ${inFooter() ? "in" : "not in"} the footer)`}`);
+  const known = new Set(ribbon.commands().map((c) => c.name));
+  const missing = ["goToHeaderFooter", "closeHeaderFooter", "pageNumber", "headerFooterSameAsPrevious"].filter((n) => !known.has(n));
+  out.push(`commands ${missing.length ? `FAILED (${missing.join(" ")})` : "ok"}`);
+  document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await frame(); await frame();
+  info = at();
+  out.push(`Esc ${info && !info.open && !inFooter() && block()?.textContent.startsWith("Two") ? "ok" : `FAILED (${JSON.stringify(info)}, cursor in "${block()?.textContent ?? ""}")`}`);
+  applyView({ paginated: view });
+  await frame();
+  return out.join(", ");
+}
+
 // Line numbers: in page view, Continuous numbers each line in the margin, None takes them away, one undo brings them
 // back; in the continuous view none show.
 async function lineNumbersChecks() {
@@ -3301,6 +3345,7 @@ host?.addEventListener("message", async (e) => {
       post({ type: "log", text: "tab key: " + (await tabChecks()) });
       post({ type: "log", text: "table properties: " + (await tablePropertiesChecks()) });
       post({ type: "log", text: "table menu: " + (await tableMenuChecks()) });
+      post({ type: "log", text: "header and footer menu: " + (await headerFooterMenuChecks()) });
       post({ type: "log", text: "line numbers: " + (await lineNumbersChecks()) });
   post({ type: "log", text: "bookmarks: " + (await bookmarkChecks()) });
   post({ type: "log", text: "cross-references: " + (await crossRefChecks()) });
@@ -3501,12 +3546,14 @@ ribbon = mountRibbon("#app", {
 });
 // What the host asks: before it closes or replaces the document, and for scripts (Doc.ahk): an editor command by name
 // as the ribbon runs it (the rail and onCommand see it), and the list of them.
-let menuTarget = null;
-document.addEventListener("contextmenu", (e) => { menuTarget = e.target instanceof Element ? e.target : null; }, true);
+let menuAt = { target: null, clientX: 0, clientY: 0 };
+document.addEventListener("contextmenu", (e) => { menuAt = { target: e.target instanceof Element ? e.target : null, clientX: e.clientX, clientY: e.clientY }; }, true);
 window.dax = {
   isDirty: () => !!ribbon?.isDirty,
   // The table the right-click (or the menu key) is in, for the host's menu (host\TableMenu.cs); null outside one.
-  tableMenu: () => ribbon?.editor?.tableMenu(menuTarget) ?? null,
+  tableMenu: () => ribbon?.editor?.tableMenu(menuAt.target) ?? null,
+  // The header or footer it is on, a page's closed one or empty margin too (host\HeaderFooterMenu.cs); null elsewhere.
+  headerFooterMenu: () => ribbon?.editor?.headerFooterMenu?.(menuAt) ?? null,
   tableDialog: (which) => which === "splitCellsDialog" ? ribbon.openSplitCellsDialog() : ribbon.openTableDialog("table"),
   // (async: a command that takes a while, paste, answers when it is done; the host awaits it)
   exec: async (name, args) => {

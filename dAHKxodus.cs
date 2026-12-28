@@ -45,6 +45,7 @@
 #load "host\Theme.cs"
 #load "host\Extensions.cs"
 #load "host\TableMenu.cs"
+#load "host\HeaderFooterMenu.cs"
 #load "dax_extensions.cs"
 // dAHKxodus: a WebView2 window showing Docxodus's ribbon editor (web\index.html), hosted by dAHKxodus.ahk.
 // args: [0] the AHK script's window (bridge calls go there as WM_COPYDATA), [1] the program folder,
@@ -342,16 +343,23 @@ class MainForm : Form {
                 if (items[i].Kind == CoreWebView2ContextMenuItemKind.Separator
                     && (i == 0 || i == items.Count - 1 || items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator))
                     items.RemoveAt(i);
-            // In a table: Word's table commands after them (host\TableMenu.cs). The page is asked first, so the menu waits.
+            // In a table: Word's table commands after them (host\TableMenu.cs); on a header or footer, its own
+            // (host\HeaderFooterMenu.cs), alone when it is closed. The page is asked first, so the menu waits.
             var wait = e.GetDeferral();
             try {
-                if (await PageCallAsync("window.dax && window.dax.tableMenu ? window.dax.tableMenu() : null") is JsonObject table) {
+                var story = await PageCallAsync("window.dax && window.dax.headerFooterMenu ? window.dax.headerFooterMenu() : null") as JsonObject;
+                var closed = story != null && !HeaderFooterMenu.IsOpen(story);
+                if (closed) items.Clear();
+                else if (await PageCallAsync("window.dax && window.dax.tableMenu ? window.dax.tableMenu() : null") is JsonObject table) {
                     void Run(TableMenuEntry entry) => _ = RunTableMenuAsync(entry);
                     if ((bool?)table["selected"] ?? false) TableMenu.OfferCutAndCopy(items, cw.Environment, Run);
                     TableMenu.AddTo(items, cw.Environment, TableMenu.Entries(table), Run);
                 }
+                if (story != null && !closed) HeaderFooterMenu.OfferPaste(items, cw.Environment, entry => _ = RunHeaderFooterMenuAsync(entry, null));
+                if (story != null)
+                    TableMenu.AddTo(items, cw.Environment, HeaderFooterMenu.Entries(story), entry => _ = RunHeaderFooterMenuAsync(entry, closed ? story : null));
                 if (items.Count == 0) e.Handled = true;    // (nothing left: no empty menu)
-            } catch (Exception ex) { Log("table menu: " + ex.Message); } finally { wait.Complete(); }
+            } catch (Exception ex) { Log("right-click menu: " + ex.Message); } finally { wait.Complete(); }
         };
         // The editing session runs here, in .NET, not in the page's WASM runtime: the page calls the engine through
         // this object (chrome.webview.hostObjects.sync.engine). DAHKXODUS_ENGINE=wasm keeps it in the page, to compare.
@@ -412,6 +420,18 @@ class MainForm : Form {
             Log("table menu: " + entry.Command);
         } catch (Exception ex) { Log($"table menu, {entry.Command}: {ex.Message}"); ShowStatus(Lang.T("tableMenu.refused")); }
     }
+
+    // A header or footer command chosen there; `closed`: the one clicked was closed, and is opened first (on its page).
+    async Task RunHeaderFooterMenuAsync(TableMenuEntry entry, JsonObject? closed) {
+        try {
+            if (closed != null && entry.Command != "goToHeaderFooter") await EditorAsync("goToHeaderFooter", HeaderFooterMenu.Open(closed));
+            if (entry.Command == HeaderFooterMenu.Paste)
+                await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(
+                    new { type = "rawKeyDown", modifiers = 2, windowsVirtualKeyCode = 0x56, code = "KeyV", key = "v", commands = new[] { "paste" } }));
+            else await EditorAsync(entry.Command, entry.Args?.DeepClone() as JsonObject);
+            Log("header and footer menu: " + entry.Command);
+        } catch (Exception ex) { Log($"header and footer menu, {entry.Command}: {ex.Message}"); ShowStatus(Lang.T("headerFooterMenu.refused")); }
+    }
     int[] shadingColors = Array.Empty<int>();    // (the color dialog's custom colors, kept while the window is open)
 
     // The browser's own right-click items (WebView2's names), taken off the menu.
@@ -419,7 +439,7 @@ class MainForm : Form {
         "back", "forward", "reload", "saveAs", "print", "createQrCode", "share", "webCapture", "inspectElement",
         "openLinkInNewWindow", "saveLinkAs", "copyLinkLocation", "copyLinkToHighlight", "saveImageAs", "copyImageLocation",
         "openImageInNewWindow", "saveMediaAs", "loop", "showAllControls", "pictureInPicture", "readAloud", "translate",
-        "sendTabToSelf",
+        "sendTabToSelf", "moreTools",
     };
 
     void Send(object message) => web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));
