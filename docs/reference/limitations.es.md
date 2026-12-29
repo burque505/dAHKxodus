@@ -17,8 +17,6 @@ dAHKxodus es una vista previa: tiene casi todo lo que necesita un procesador de 
 ## Edición
 
 - Mientras un encabezado o pie de página está abierto para editarlo, una tabla que contenga se muestra como sus párrafos, uno debajo de otro, que pueden tapar texto de la página; la tabla en sí se conserva.
-- En la vista de página, tras una pausa al escribir en un encabezado o pie de página, las demás páginas pueden seguir mostrando el texto anterior una vez cerrado. La página donde escribió y el documento guardado están bien.
-- Al pegar una palabra en una línea de un encabezado o pie de página, queda en un párrafo propio, lo que divide la línea; Ctrl+Z lo deshace.
 - Con el Control de cambios activado, no se puede eliminar una selección cuyo primer párrafo es el último antes de un salto de sección.
 
 ## Interfaz

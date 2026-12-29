@@ -17,8 +17,6 @@ dAHKxodus is a preview: most of what a word processor needs is there, and some i
 ## Editing
 
 - While a header or footer is open for editing, a table in it is shown as its paragraphs, one below the other, which can cover text of the page; the table itself is kept.
-- In page view, after a pause while typing in a header or footer, the other pages can go on showing the old text once it is closed. The page you typed on and the saved document are right.
-- Pasting a word into a line of a header or footer puts it in a paragraph of its own, which splits the line; Ctrl+Z undoes it.
 - With Track changes on, a selection whose first paragraph is the last one before a section break can't be deleted.
 
 ## Interface
