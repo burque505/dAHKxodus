@@ -10,6 +10,10 @@ El cuadro **Fuente** (**Fuente…**, o Ctrl+D) los ajusta todos a la vez, con lo
 
 **Copiar formato** copia el formato de la selección al siguiente texto que usted seleccione.
 
+## Hacer clic y seleccionar en los márgenes { #clicking-and-selecting-in-the-margins }
+
+Un clic a la derecha de una línea, en el margen o en el gris junto a la página, pone el cursor al final de esa línea. En el margen izquierdo, un clic selecciona la línea, un doble clic el párrafo y un triple clic todo el documento; arrastre hacia abajo por el margen para seleccionar varias líneas.
+
 ## Pegar
 
 Al pegar desde Word o un navegador se conservan los párrafos, las listas, las tablas, los vínculos y las imágenes, con sus tabulaciones y fuentes. **Pegar ▾** tiene las tres opciones de Word:
