@@ -10,6 +10,10 @@ The **Font** dialog (**Font…**, or Ctrl+D) sets them all at once, with Word's 
 
 **Format Painter** copies the formatting of the selection to the next text you select.
 
+## Clicking and selecting in the margins
+
+A click to the right of a line, in the margin or in the gray beside the page, puts the cursor at the end of that line. In the left margin a click selects the line, a double-click the paragraph and a triple-click the whole document; drag down the margin to select several lines.
+
 ## Paste
 
 Pasting from Word or a browser keeps paragraphs, lists, tables, links and pictures, with their tab stops and fonts. **Paste ▾** has Word's three options:
