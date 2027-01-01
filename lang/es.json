@@ -168,6 +168,8 @@
   "page.ribbonButtons": "Botones de la cinta…",
   "page.ribbonButtonsTip": "Poner sus macros en la cinta como botones propios, aquí en Mis botones",
   "page.buttonMissing": "(su macro, {0}, no existe)",
+  "page.controlLocked": "Este texto está bloqueado: no se puede cambiar.",
+  "page.controlNoTyping": "Una lista, casilla o imagen no admite texto escrito.",
   "page.keyCut": "Cortar",
   "page.keyNbsp": "Espacio de no separación",
   "page.keyCopyFormat": "Copiar formato",

@@ -9,6 +9,7 @@
 **Track changes** records your edits as tracked changes, with your name, as Word does.
 
 - **All markup** shows the changes marked; **No markup** shows the document as if they were accepted (edits keep being tracked).
+- Text you add in one place is one change, however long you take to type it, as in Word; so is a new table row with its text. The number of changes is on the Review tab, beside **Reject all**, and on the status bar.
 - **Accept** and **Reject** the change at the caret, **Previous change** and **Next change**, **Accept all** and **Reject all**.
 
 A document that has tracked changes opens in All markup.
