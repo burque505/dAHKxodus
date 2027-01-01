@@ -1356,5 +1356,12 @@
   "Click to edit the header": "Haga clic para editar el encabezado",
   "Click to edit the footer": "Haga clic para editar el pie de página",
   "Double-click to add a header": "Haga doble clic para añadir un encabezado",
-  "Double-click to add a footer": "Haga doble clic para añadir un pie de página"
+  "Double-click to add a footer": "Haga doble clic para añadir un pie de página",
+  "Choose an item (Alt+Down)": "Elegir un elemento (Alt+Abajo)",
+  "Pick a date (Alt+Down)": "Elegir una fecha (Alt+Abajo)",
+  "Items": "Elementos",
+  "Calendar": "Calendario",
+  "Today": "Hoy",
+  "Previous month": "Mes anterior",
+  "Next month": "Mes siguiente"
 }

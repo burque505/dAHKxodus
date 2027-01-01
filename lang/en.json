@@ -169,7 +169,7 @@
   "page.ribbonButtonsTip": "Put your macros on the ribbon as buttons of their own, here in My buttons",
   "page.buttonMissing": "(its macro, {0}, is not there)",
   "page.controlLocked": "This text is locked: it cannot be changed.",
-  "page.controlNoTyping": "A list, check box or picture takes no typing.",
+  "page.controlNoTyping": "A list, check box or picture takes no typing: Alt+Down opens a list, and a click or the space bar turns a check box.",
   "page.keyCut": "Cut",
   "page.keyNbsp": "Non-breaking space",
   "page.keyCopyFormat": "Copy formatting",
