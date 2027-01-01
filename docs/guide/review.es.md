@@ -10,6 +10,7 @@
 
 - **Todas las marcas** muestra los cambios marcados; **Sin marcas** muestra el documento como si estuvieran aceptados (las ediciones se siguen controlando).
 - El texto que agregue en un mismo lugar es un solo cambio, por mucho que tarde en escribirlo, como en Word; también lo es una fila nueva de una tabla con su texto. El número de cambios está en la pestaña Revisar, junto a **Rechazar todo**, y en la barra de estado.
+- Cada documento guarda su propio ajuste, como en Word. Uno guardado con el **Control de cambios** activado se abre con él activado, aquí y en Word; uno guardado con él desactivado se abre desactivado, aunque todavía contenga cambios.
 - **Aceptar** y **Rechazar** el cambio del cursor, **Cambio anterior** y **Cambio siguiente**, **Aceptar todo** y **Rechazar todo**.
 
 Un documento con cambios controlados se abre en Todas las marcas.

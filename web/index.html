@@ -3485,6 +3485,7 @@ ribbon = mountRibbon("#app", {
   ...(who.get("user") ? { commentAuthor: who.get("user"), revisionAuthor: who.get("user"), commentInitials: who.get("initials") ?? "" } : {}),
   typingUndo: "word",    // Undo takes typing back a word at a time, as in Word (the engine answers natively, in ms)
   formatAtCaret: "typing",    // Ctrl+B, a size, a font with nothing selected: for what is typed next, as in Word
+  trackingInDocument: true,    // Track changes is the document's own, as in Word: read from the file, and saved in it
   // Review > Markup starts at All markup, as Word opens a document: its tracked changes show (No markup hides them,
   // until the user chooses it; the choice then holds for every document this window opens).
   showRevisions: true,
