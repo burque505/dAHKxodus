@@ -21,6 +21,17 @@ Una plantilla con doble clic en el Explorador, o soltada en la ventana, inicia u
 
 Un fragmento es un archivo `.html` en `%APPDATA%\dAHKxodus\Snippets` (modo portable: `data\Snippets`), una página propia que se abre también en un navegador. Un archivo `.html` o `.txt` que usted ponga allí también aparece en la lista; uno `.txt` entra como texto sin formato, tomando el formato del lugar donde cae. Como al pegar, un fragmento trae texto, párrafos, listas, tablas, vínculos e imágenes, no campos, notas al pie, comentarios ni cambios controlados.
 
+## Rellenar un formulario { #filling-in-a-form }
+
+Un formulario hecho en Word puede tener campos propios (controles de contenido): un nombre que se escribe, un estado que se elige de una lista, una fecha, una casilla. Al hacer clic en uno, se sombrea.
+
+- **Texto**: las palabras grises de un campo vacío («Haga clic o pulse aquí para escribir texto.») se seleccionan con un clic, y lo que escriba ocupa su lugar. Si lo borra todo, vuelven. Tab va al campo siguiente.
+- **Una lista**: la flecha de su extremo, o Alt+Abajo, la abre. Haga clic en un elemento, o vaya a él con las flechas o con su primera letra y pulse Entrar. Esc cierra la lista y no cambia nada. En un **cuadro combinado** también puede escribir algo que no esté en la lista.
+- **Una fecha**: la flecha, o Alt+Abajo, abre un calendario: haga clic en un día, o vaya a él con las flechas (Av Pág avanza cuatro semanas y Re Pág las retrocede) y pulse Entrar. **Hoy**, o su primera letra, elige el día de hoy. Una fecha que escriba se muestra como el campo muestra las fechas en cuanto sale de él.
+- **Una casilla**: un clic la cambia, y también la barra espaciadora.
+
+Los campos que representan lo mismo, como el nombre de un prestatario en varios lugares, cambian juntos, también en encabezados y pies de página. Un campo que su autor bloqueó no se puede cambiar. Con el Control de cambios activado, una elección es un cambio controlado como cualquier otro, y cada elección es un paso para Deshacer.
+
 ## Combinación de correspondencia
 
 Una plantilla con campos que rellenar, abierta como documento nuevo (**Nuevo a partir de plantilla**, o **Nuevo** con una plantilla elegida en Configuración), se abre con sus campos, tal como los tiene la plantilla. **Archivo > Combinar correspondencia…** los rellena cuando usted quiera: su cuadro tiene un cuadro por campo, y una casilla para un campo sí/no que comprueba un IF. **Combinar** crea un documento nuevo con los valores (el abierto queda como está). Hasta que se guarda el documento nuevo, la combinación usa el origen de datos, las correspondencias de campos y el patrón de nombres de archivo de la plantilla; al guardarlo por primera vez, los conserva.

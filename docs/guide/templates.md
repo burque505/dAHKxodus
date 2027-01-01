@@ -21,6 +21,17 @@ A template double-clicked in Explorer, or dropped on the window, starts a new do
 
 A snippet is an `.html` file in `%APPDATA%\dAHKxodus\Snippets` (portable mode: `data\Snippets`), a page of its own that opens in a browser too. An `.html` or `.txt` file you put there yourself is listed as well; a `.txt` one goes in as plain text, taking the formatting where it lands. Like a paste, a snippet brings text, paragraphs, lists, tables, links and pictures, not fields, footnotes, comments or tracked changes.
 
+## Filling in a form
+
+A form made in Word can hold fields of its own (content controls): a name to type, a state to choose from a list, a date, a box to check. Click one and it is shaded.
+
+- **Text**: the gray words in an empty field ("Click or tap here to enter text.") are selected with one click, and what you type takes their place. Delete all of it and they come back. Tab goes to the next field.
+- **A list**: the arrow at its end, or Alt+Down, opens it. Click an item, or go to it with the arrow keys or its first letter and press Enter. Esc closes the list and changes nothing. In a **combo box** you can also type something that is not in the list.
+- **A date**: the arrow, or Alt+Down, opens a calendar: click a day, or go to it with the arrow keys (Page Up and Page Down go four weeks) and press Enter. **Today**, or its first letter, picks today. A date you type is shown the way the field shows dates once you leave it.
+- **A check box**: a click turns it, and so does the space bar.
+
+Fields that stand for the same thing, such as a borrower's name in several places, change together, in headers and footers too. A field that its author locked can't be changed. With Track changes on, a choice is a tracked change like any other, and each choice is one step for Undo.
+
 ## Mail merge
 
 A template with fields to fill, opened as a new document (**New from Template**, or **New** with a template set in Settings), opens with its fields, as the template has them. **File > Mail Merge…** fills them when you are ready: its dialog has a box for each field, and a check box for a yes/no field that an IF tests. **Merge** makes a new document with the values (the open one stays as it is). Until the new document is saved, the merge uses the template's data source, field matches and file-name pattern; when it is first saved, it keeps them.
