@@ -1809,6 +1809,7 @@ const ui = {
   hotkeys: "Hotkeys…", hotkeysTip: "Give a macro a hotkey: it runs while dAHKxodus is the active window",
   myButtons: "My buttons", ribbonButtons: "Ribbon buttons…", ribbonButtonsTip: "Put your macros on the ribbon as buttons of their own, here in My buttons",
   buttonMissing: "(its macro, {0}, is not there)",
+  controlLocked: "This text is locked: it cannot be changed.", controlNoTyping: "A list, check box or picture takes no typing.",
   // (the keys the page and the editor take without a button naming them: takenShortcuts)
   keyCut: "Cut", keyNbsp: "Non-breaking space", keyCopyFormat: "Copy formatting", keyPasteFormat: "Paste formatting", keyDocStart: "Start of document",
   keyDocEnd: "End of document", keyPrevPage: "Previous page", keyNextPage: "Next page",
@@ -3432,11 +3433,11 @@ window.addEventListener("keydown", (e) => {
 // A Word document dropped on the window opens in it (the host asks to save the one open first). WebView2 hands the
 // host the dropped File objects, from which it gets their paths. Any other file dropped where the editor doesn't take
 // it must not make the page navigate to it.
-// A notice on the status bar, after the word count, where it is seen: it goes after 15 seconds or at the first key or
+// A notice on the status bar, after the word count and the number of changes, where it is seen: it goes after 15 seconds or at the first key or
 // click in the document, whichever comes first. (The ribbon's own status text sits small at the title bar's end.)
 function showNotice(text) {
   document.querySelector(".dax-notice")?.remove();
-  const after = ribbon.control("wordcount")?.closest(".dxr-cell");
+  const after = (ribbon.control("railChanges") ?? ribbon.control("wordcount"))?.closest(".dxr-cell");
   if (!after) { ribbon.setStatus(text); return; }
   const cell = document.createElement("span");
   cell.className = "dxr-cell dax-notice";
@@ -3483,6 +3484,7 @@ ribbon = mountRibbon("#app", {
   // opens in continuous view, and applyView switches to page view once it is in, as the user's click would.)
   ...(who.get("user") ? { commentAuthor: who.get("user"), revisionAuthor: who.get("user"), commentInitials: who.get("initials") ?? "" } : {}),
   typingUndo: "word",    // Undo takes typing back a word at a time, as in Word (the engine answers natively, in ms)
+  formatAtCaret: "typing",    // Ctrl+B, a size, a font with nothing selected: for what is typed next, as in Word
   // Review > Markup starts at All markup, as Word opens a document: its tracked changes show (No markup hides them,
   // until the user chooses it; the choice then holds for every document this window opens).
   showRevisions: true,
@@ -3518,8 +3520,13 @@ ribbon = mountRibbon("#app", {
     post({ type: "saved", name, b64: toB64(bytes) });
   },
   onDirtyChange: (dirty) => post({ type: "dirty", dirty }),
-  // What the engine refused (a paste it could not take, ...) goes to the log, so a report says why.
-  onEditFailed: (info) => post({ type: "log", text: `editor: the engine refused an edit${info.code ? ` (${info.code})` : ""}: ${info.message}` }),
+  // What the engine refused (a paste it could not take, ...) goes to the log, so a report says why; where a content control
+  // takes no typing, a notice on the status bar says so.
+  onEditFailed: (info) => {
+    const why = { content_control_locked: ui.controlLocked, content_control_wrong_type: ui.controlNoTyping }[info.code];
+    if (why) showNotice(why);
+    post({ type: "log", text: `editor: the engine refused an edit${info.code ? ` (${info.code})` : ""}: ${info.message}` });
+  },
   onNewRequest: () => { recordLine("Doc.New()"); post({ type: "newRequest" }); },
   onOpenRequest: () => { recordLine("; " + ui.recordSkipped.replace("{0}", "Open")); post({ type: "openRequest" }); },
   onOpenRecent: (entry) => { recordLine(`Doc.Open(${ahkValue(entry.id)})`); post({ type: "openRecent", path: entry.id }); },

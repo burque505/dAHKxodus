@@ -4,6 +4,8 @@
 
 The **Home** tab's Font group: the font and its size (the computer's fonts, with the recently used ones first), bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strikethrough, superscript, subscript, small caps, font color and highlight. Ctrl+] and Ctrl+[ make the text larger and smaller; **Clear all formatting** takes it back to its style.
 
+With nothing selected, all of these are for what you type next at the cursor, as in Word: the text already there stays as it is, and moving the cursor drops the choice. In an empty paragraph, and at the end of one, the next paragraph takes it too. **Clear all formatting** alone acts on the whole paragraph.
+
 The **Font** dialog (**Font…**, or Ctrl+D) sets them all at once, with Word's font styles, underline styles and effects such as all caps.
 
 **Change Case** (Shift+F3 cycles through them): Sentence case, lowercase, UPPERCASE, Capitalize Each Word, tOGGLE cASE, and **Headline Case**, for titles.

@@ -241,7 +241,7 @@ Doc.Bold(on?)
 
 *on*: true/false (optional)
 
-Make the selection bold, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection bold, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### ChangeCase
 
@@ -279,7 +279,7 @@ Doc.Code(on?)
 
 *on*: true/false (optional)
 
-Make the selection code (monospace), or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection code (monospace), or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### CopyFormatting
 
@@ -367,7 +367,7 @@ Doc.Italic(on?)
 
 *on*: true/false (optional)
 
-Make the selection italic, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection italic, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### PasteFormatting
 
@@ -405,7 +405,7 @@ Doc.Strike(on?)
 
 *on*: true/false (optional)
 
-Make the selection struck through, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection struck through, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### Subscript
 
@@ -415,7 +415,7 @@ Doc.Subscript(on?)
 
 *on*: true/false (optional)
 
-Make the selection subscript, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection subscript, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### Superscript
 
@@ -425,7 +425,7 @@ Doc.Superscript(on?)
 
 *on*: true/false (optional)
 
-Make the selection superscript, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection superscript, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ### Underline
 
@@ -435,7 +435,7 @@ Doc.Underline(on?)
 
 *on*: true/false (optional)
 
-Make the selection underlined, or toggle it when "on" is left out (the whole paragraph with no selection).
+Make the selection underlined, or toggle it when "on" is left out (with nothing selected, what is typed next at the caret).
 
 ## Paragraphs, styles and lists
 

@@ -622,6 +622,7 @@ class MainForm : Form {
         hooks = Lang.T("page.hooks"), hooksTip = Lang.T("page.hooksTip"), hotstrings = Lang.T("page.hotstrings"), hotstringsTip = Lang.T("page.hotstringsTip"),
         myButtons = Lang.T("page.myButtons"), ribbonButtons = Lang.T("page.ribbonButtons"), ribbonButtonsTip = Lang.T("page.ribbonButtonsTip"),
         buttonMissing = Lang.T("page.buttonMissing"),
+        controlLocked = Lang.T("page.controlLocked"), controlNoTyping = Lang.T("page.controlNoTyping"),
         theme = Lang.T("page.theme"), themeTip = Lang.T("page.themeTip"),
         themes = AppTheme.All.Select(t => new { name = t.Name, label = t.Label }).ToArray(),
         keyCut = Lang.T("page.keyCut"), keyNbsp = Lang.T("page.keyNbsp"), keyCopyFormat = Lang.T("page.keyCopyFormat"), keyPasteFormat = Lang.T("page.keyPasteFormat"),

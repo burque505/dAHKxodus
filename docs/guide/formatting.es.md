@@ -4,6 +4,8 @@
 
 El grupo Fuente de la pestaña **Inicio**: la fuente y su tamaño (las fuentes del equipo, con las usadas recientemente primero), negrita (Ctrl+B), cursiva (Ctrl+I), subrayado (Ctrl+U), tachado, superíndice, subíndice, versalitas, color de fuente y resaltado. Ctrl+] y Ctrl+[ agrandan y achican el texto; **Borrar todo el formato** lo devuelve a su estilo.
 
+Sin nada seleccionado, todo esto vale para lo que escriba a continuación en el cursor, como en Word: el texto que ya está queda como estaba, y al mover el cursor se descarta lo elegido. En un párrafo vacío, y al final de un párrafo, también lo toma el párrafo siguiente. Solo **Borrar todo el formato** actúa sobre todo el párrafo.
+
 El cuadro **Fuente** (**Fuente…**, o Ctrl+D) los ajusta todos a la vez, con los estilos de fuente de Word, los estilos de subrayado y efectos como todo mayúsculas.
 
 **Cambiar mayúsculas y minúsculas** (Mayús+F3 las recorre): Tipo oración, minúsculas, MAYÚSCULAS, Poner En Mayúsculas Cada Palabra, tIPO iNVERSO, y **Tipo Titular**, para títulos.
